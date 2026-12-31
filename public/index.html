@@ -188,7 +188,7 @@ async function selectGame(index){
  try{
   const response=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sport,game:g,market})});
   const result=await response.json();
-  if(!response.ok)throw new Error(result.message||result.error||("HTTP "+response.status));
+  if(!response.ok)throw new Error((result.message||result.error||("HTTP "+response.status))+(result.details?" · Detalle: "+result.details:""));
   const isPick=result.status==="EXPERIMENTAL"&&result.pick;
   const probability=result.probability!==undefined?result.probability+"%":"No disponible";
   const projection=result.projection?'<p><b>Proyección:</b> '+Object.entries(result.projection).map(([k,v])=>k+" "+v).join(" · ")+'</p>':"";
