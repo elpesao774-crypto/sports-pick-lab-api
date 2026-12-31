@@ -5,139 +5,163 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sports Pick Lab</title>
 <style>
-:root{color-scheme:dark}
+:root{color-scheme:dark;--bg:#0d1422;--panel:#182438;--panel2:#202f46;--line:#31445f;--muted:#9eacc1;--green:#35d49a;--red:#ff7272}
 *{box-sizing:border-box}
-body{margin:0;background:#101522;color:#f4f7fb;font-family:Arial,sans-serif;padding:20px}
-.container{max-width:760px;margin:auto}
-h1{color:#43e0a0;text-align:center;margin-bottom:6px}
-.sub{text-align:center;color:#aab3c5;margin-top:0}
-.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0}
-button,select,input{padding:12px;border-radius:9px;border:1px solid #354158;background:#202b3e;color:white;font-size:15px}
+body{margin:0;background:var(--bg);color:#f4f7fb;font-family:Arial,sans-serif;padding:18px}
+.container{max-width:900px;margin:auto}
+h1{color:var(--green);text-align:center;margin:8px 0}
+.sub{text-align:center;color:var(--muted);margin:0 0 22px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
+button,select,input{padding:12px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:white;font-size:15px}
 button{cursor:pointer}
-.tab.active,.main{background:#16a477;border:0;color:white}
-.controls{display:grid;gap:10px}
+.tab.active,.main{background:#168a68;border-color:#168a68}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+.controls label{font-size:13px;color:var(--muted)}
+.field{display:grid;gap:6px}
 .controls input,.controls select{width:100%}
-.main{font-weight:bold;width:100%;padding:15px}
-#message{margin:20px 0;color:#43e0a0;text-align:center}
-.game{background:#202b3e;padding:18px;border-radius:12px;margin:12px 0}
-.teams{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:center}
-.team{flex:1;min-width:0;overflow-wrap:anywhere}
-.team img{width:42px;height:42px;object-fit:contain}
-.score{font-size:25px;font-weight:bold;white-space:nowrap}
-.status{color:#43e0a0;text-align:center;margin-top:12px}
-.market{color:#aab3c5;margin-top:12px;text-align:center}
-.note{color:#8793a8;font-size:12px;text-align:center;line-height:1.5;margin-top:24px}
+.actions{display:flex;gap:10px;margin-top:12px}
+.actions button{flex:1}
+.main{font-weight:bold}
+#message{margin:18px 0;color:var(--green);text-align:center}
+.game-list{display:grid;gap:10px}
+.game{background:var(--panel);border:1px solid var(--line);padding:14px;border-radius:12px}
+.game.selected{border:2px solid var(--green)}
+.game-top{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:12px;margin-bottom:10px}
+.teams{display:flex;align-items:center;gap:8px;text-align:center}
+.team{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:bold}
+.team img{width:32px;height:32px;object-fit:contain;vertical-align:middle}
+.vs{color:var(--muted);font-size:12px}
+.pick-btn{width:100%;margin-top:12px;padding:9px}
+.analysis{margin-top:16px;background:#142238;border:1px solid var(--line);border-radius:12px;padding:16px}
+.analysis h2{font-size:18px;margin:0 0 10px}
+.status-pill{display:inline-block;border:1px solid #a77b37;color:#ffd18a;padding:6px 10px;border-radius:20px;font-size:12px;font-weight:bold}
+.odds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.odd{background:var(--panel2);padding:10px;border-radius:8px;text-align:center}
+.odd small{display:block;color:var(--muted);margin-bottom:5px}
+.odd strong{font-size:17px}
+.explain{color:var(--muted);font-size:13px;line-height:1.55;margin-top:12px}
+.note{color:#8190a7;font-size:12px;text-align:center;line-height:1.5;margin-top:22px}
+@media(max-width:560px){body{padding:12px}.controls{grid-template-columns:1fr}.odds{grid-template-columns:1fr 1fr}.actions{flex-direction:column}}
 </style>
 </head>
 <body>
 <div class="container">
 <h1>SPORTS PICK LAB</h1>
-<p class="sub">Resultados y calendario deportivo</p>
-
+<p class="sub">Análisis de partidos y oportunidades de apuesta</p>
 <div class="tabs">
 <button class="tab active" data-sport="nba">NBA</button>
 <button class="tab" data-sport="soccer">SOCCER</button>
-<button class="tab" data-sport="nhl">NHL</button>
 <button class="tab" data-sport="nfl">NFL</button>
+<button class="tab" data-sport="nhl">NHL</button>
 <button class="tab" data-sport="college">COLLEGE</button>
 </div>
-
 <div class="controls">
-<label for="date">Fecha del partido</label>
-<input type="date" id="date">
-<label for="market">Mercado</label>
-<select id="market"></select>
-<button class="main" id="show">SHOW RESULT</button>
-<button id="new">NEW PICK</button>
+<div class="field"><label for="date">FECHA DEL PARTIDO</label><input type="date" id="date"></div>
+<div class="field"><label for="market">MERCADO A EVALUAR</label><select id="market"></select></div>
 </div>
-
-<div id="message">Selecciona un deporte y pulsa SHOW RESULT.</div>
-<div id="results"></div>
-<p class="note">La aplicación muestra partidos y resultados entregados por la API. Los mercados son etiquetas de análisis; no representan cuotas ni predicciones.</p>
+<div class="actions">
+<button class="main" id="show">CARGAR PARTIDOS</button>
+<button id="new">SIGUIENTE PARTIDO</button>
 </div>
-
+<div id="message">Selecciona deporte y fecha para cargar los partidos.</div>
+<div id="results" class="game-list"></div>
+<div id="analysis"></div>
+<p class="note">Las cuotas se muestran en formato americano. Una cuota de mercado no es una predicción. La app marcará SIN APUESTA si todavía no hay datos suficientes para calcular una probabilidad independiente y una ventaja real.</p>
+</div>
 <script>
-let sport="nba", games=[], shown=null;
+let sport="nba",games=[],selectedIndex=-1;
 const markets={
-nba:["Moneyline","Spread","Over / Under Points"],
-soccer:["1X2","Double Chance","Over / Under Goals","Both Teams To Score"],
-nhl:["Moneyline","Puck Line","Over / Under Goals"],
-nfl:["Moneyline","Spread","Over / Under Points"],
-college:["Moneyline","Spread","Over / Under Points"]
+ nba:["Moneyline","Spread","Over / Under Points"],
+ soccer:["1X2","Double Chance","Over / Under Goals","Both Teams To Score"],
+ nfl:["Moneyline","Spread","Over / Under Points"],
+ nhl:["Moneyline","Puck Line","Over / Under Goals"],
+ college:["Moneyline","Spread","Over / Under Points"]
 };
 const dateInput=document.getElementById("date");
-const today=new Date();
-dateInput.value=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
-function updateMarkets(){
- document.getElementById("market").innerHTML=markets[sport].map(x=>`<option>${x}</option>`).join("");
-}
+const now=new Date();
+dateInput.value=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
+function updateMarkets(){document.getElementById("market").innerHTML=markets[sport].map(x=>'<option>'+x+'</option>').join("");}
 updateMarkets();
-document.querySelectorAll(".tab").forEach(btn=>{
- btn.addEventListener("click",()=>{
-  document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
-  btn.classList.add("active");
-  sport=btn.dataset.sport; games=[]; shown=null;
-  document.getElementById("results").innerHTML="";
-  updateMarkets();
-  document.getElementById("message").textContent="Deporte seleccionado. Pulsa SHOW RESULT.";
- });
-});
-function getTeams(g){
- const home=g.teams?.home || g.homeTeam || g.home || {};
- const away=g.teams?.visitors || g.teams?.away || g.awayTeam || g.away || {};
- const hs=g.scores?.home || {};
- const as=g.scores?.visitors || g.scores?.away || {};
- const status=g.status?.long || g.status?.short || (typeof g.status==="string"?g.status:"Programado");
- return {
-  home:home.name || home.nickname || "Local",
-  away:away.name || away.nickname || "Visitante",
-  homeLogo:home.logo || "",
-  awayLogo:away.logo || "",
-  homeScore:hs.points ?? hs.total ?? g.homeScore ?? "-",
-  awayScore:as.points ?? as.total ?? g.awayScore ?? "-",
-  status
- };
+document.querySelectorAll(".tab").forEach(btn=>btn.addEventListener("click",()=>{
+ document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
+ btn.classList.add("active");sport=btn.dataset.sport;games=[];selectedIndex=-1;
+ document.getElementById("results").innerHTML="";document.getElementById("analysis").innerHTML="";
+ updateMarkets();document.getElementById("message").textContent="Deporte seleccionado. Pulsa CARGAR PARTIDOS.";
+}));
+function teamData(g){
+ const home=g.homeTeam||g.teams?.home||g.home||{};
+ const away=g.awayTeam||g.teams?.visitors||g.teams?.away||g.away||{};
+ return {home,away};
 }
-function displayGame(g){
- shown=g;
- const t=getTeams(g);
- document.getElementById("results").innerHTML=`
- <div class="game">
-  <div class="teams">
-   <div class="team">${t.homeLogo?`<img src="${t.homeLogo}" alt="">`:""}<p>${t.home}</p></div>
-   <div class="score">${t.homeScore} - ${t.awayScore}</div>
-   <div class="team">${t.awayLogo?`<img src="${t.awayLogo}" alt="">`:""}<p>${t.away}</p></div>
-  </div>
-  <div class="status">${t.status}</div>
-  <div class="market">Mercado seleccionado: ${document.getElementById("market").value}</div>
- </div>`;
+function statusText(g){
+ const s=g.status;
+ if(typeof s==="string")return s;
+ return s?.detail||s?.description||s?.shortDetail||s?.state||"Programado";
+}
+function american(v){
+ if(v===null||v===undefined||v==="")return "No disponible";
+ const n=Number(v);if(!Number.isFinite(n))return String(v);
+ return n>0?"+"+n:String(n);
+}
+function getOdds(g){
+ const o=g.odds||g.bettingOdds||{};
+ return o.data||o;
+}
+function oddsHtml(g){
+ const o=getOdds(g);
+ const ml=o.moneyline||{},sp=o.spread||{},ou=o.overUnder||o.total||{};
+ const entries=[];
+ if(ml.home!==undefined||ml.away!==undefined){
+  entries.push(["Moneyline local",american(ml.home)],["Moneyline visitante",american(ml.away)]);
+ }
+ if(sp.home!==undefined||sp.away!==undefined){
+  entries.push(["Spread local",american(sp.home)],["Spread visitante",american(sp.away)]);
+ }
+ if(ou.over!==undefined||ou.under!==undefined){
+  entries.push(["Over "+(ou.total??""),american(ou.over)],["Under "+(ou.total??""),american(ou.under)]);
+ }
+ if(!entries.length)return '<p class="explain">La API no entregó cuotas para este partido.</p>';
+ return '<div class="odds">'+entries.map(([label,value])=>'<div class="odd"><small>'+label+'</small><strong>'+value+'</strong></div>').join("")+'</div>'+
+  '<p class="explain">Proveedor: '+(o.provider||"No indicado")+' · Actualización: '+(o.updatedAt?new Date(o.updatedAt).toLocaleString():"No indicada")+'</p>';
+}
+function renderGames(){
+ const root=document.getElementById("results");
+ root.innerHTML=games.map((g,i)=>{
+  const t=teamData(g);
+  const home=t.home.name||"Local",away=t.away.name||"Visitante";
+  const logos=(t.home.logo?'<img src="'+t.home.logo+'" alt="">':"")+(t.away.logo?'<img src="'+t.away.logo+'" alt="">':"");
+  return '<article class="game '+(i===selectedIndex?"selected":"")+'"><div class="game-top"><span>'+new Date(g.date||g.startTime||Date.now()).toLocaleString()+'</span><span>'+statusText(g)+'</span></div><div class="teams"><div class="team">'+(t.home.logo?'<img src="'+t.home.logo+'" alt=""><br>':"")+home+'</div><div class="vs">VS</div><div class="team">'+(t.away.logo?'<img src="'+t.away.logo+'" alt=""><br>':"")+away+'</div></div><button class="pick-btn" data-index="'+i+'">'+(i===selectedIndex?"PARTIDO SELECCIONADO":"ANALIZAR ESTE PARTIDO")+'</button></article>';
+ }).join("");
+ root.querySelectorAll("[data-index]").forEach(b=>b.addEventListener("click",()=>selectGame(Number(b.dataset.index))));
+}
+function selectGame(index){
+ if(index<0||index>=games.length)return;
+ selectedIndex=index;renderGames();
+ const g=games[index],t=teamData(g);
+ const market=document.getElementById("market").value;
+ const analysis=document.getElementById("analysis");
+ analysis.innerHTML='<section class="analysis"><h2>'+ (t.away.name||"Visitante")+' @ '+(t.home.name||"Local")+'</h2><span class="status-pill">SIN APUESTA · MODELO PENDIENTE</span><p class="explain"><b>Mercado solicitado:</b> '+market+'</p>'+oddsHtml(g)+'<p class="explain"><b>Evaluación:</b> todavía no existe una probabilidad propia validada para este enfrentamiento. Por eso no voy a convertir las cuotas del sportsbook en un supuesto pronóstico ni declarar +EV sin evidencia independiente.</p><p class="explain"><b>Qué falta para emitir un pick:</b> estadísticas recientes y de temporada comparables, rendimiento local/visitante, disponibilidad de jugadores y una estimación calibrada frente a la probabilidad implícita sin margen del mercado.</p></section>';
+ analysis.scrollIntoView({behavior:"smooth",block:"nearest"});
 }
 document.getElementById("show").addEventListener("click",async()=>{
- const message=document.getElementById("message");
- const results=document.getElementById("results");
- const date=dateInput.value;
- if(!date){message.textContent="Selecciona una fecha.";return;}
- message.textContent="Cargando partidos...";
- results.innerHTML=""; games=[]; shown=null;
+ const msg=document.getElementById("message"),root=document.getElementById("results");
+ if(!dateInput.value){msg.textContent="Selecciona una fecha.";return;}
+ msg.textContent="Cargando calendario...";root.innerHTML="";document.getElementById("analysis").innerHTML="";games=[];selectedIndex=-1;
  try{
-  const response=await fetch(`/api/games?sport=${encodeURIComponent(sport)}&date=${encodeURIComponent(date)}`);
-  if(!response.ok)throw new Error("Error de API: "+response.status);
+  const response=await fetch('/api/games?sport='+encodeURIComponent(sport)+'&date='+encodeURIComponent(dateInput.value));
   const data=await response.json();
-  games=Array.isArray(data.games)?data.games:(Array.isArray(data.response)?data.response:(Array.isArray(data.data)?data.data:[]));
-  if(!games.length){message.textContent="No se encontraron partidos para esa fecha y deporte.";return;}
-  message.textContent=`${games.length} partidos encontrados`;
-  displayGame(games[0]);
- }catch(error){
-  message.textContent="No se pudieron cargar los partidos. Intenta otra vez.";
-  console.error(error);
- }
+  if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
+  games=Array.isArray(data.games)?data.games:[];
+  if(!games.length){msg.textContent="No se encontraron partidos para esa fecha.";return;}
+  msg.textContent=games.length+" partidos encontrados · Selecciona uno para revisar sus cuotas y estado de análisis.";
+  renderGames();selectGame(0);
+ }catch(error){msg.textContent="No se pudieron cargar los partidos: "+error.message;}
 });
 document.getElementById("new").addEventListener("click",()=>{
- if(!games.length){document.getElementById("message").textContent="Primero pulsa SHOW RESULT.";return;}
- let index=Math.floor(Math.random()*games.length);
- if(games.length>1 && games[index]===shown)index=(index+1)%games.length;
- displayGame(games[index]);
+ if(!games.length){document.getElementById("message").textContent="Primero carga los partidos.";return;}
+ const next=(selectedIndex+1)%games.length;selectGame(next);
 });
+document.getElementById("market").addEventListener("change",()=>{if(selectedIndex>=0)selectGame(selectedIndex);});
 </script>
 </body>
 </html>
