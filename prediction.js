@@ -13,37 +13,56 @@ async function getNbaTeams() {
   });
   if (!response.ok) throw new Error("BasketballStats respondió HTTP " + response.status);
   const html = await response.text();
+
+  // BasketballStats renders the team table as linked content blocks, not <tr> rows.
+  const knownTeams = new Set([
+    "Atlanta Hawks","Boston Celtics","Brooklyn Nets","Charlotte Hornets","Chicago Bulls",
+    "Cleveland Cavaliers","Dallas Mavericks","Denver Nuggets","Detroit Pistons","Golden State Warriors",
+    "Houston Rockets","Indiana Pacers","Los Angeles Clippers","Los Angeles Lakers","Memphis Grizzlies",
+    "Miami Heat","Milwaukee Bucks","Minnesota Timberwolves","New Orleans Pelicans","New York Knicks",
+    "Oklahoma City Thunder","Orlando Magic","Philadelphia 76ers","Phoenix Suns","Portland Trail Blazers",
+    "Sacramento Kings","San Antonio Spurs","Toronto Raptors","Utah Jazz","Washington Wizards"
+  ]);
+  const anchors = [];
+  const anchorRegex = /<a\b[^>]*>([\s\S]*?)<\/a>/gi;
+  let match;
+  while ((match = anchorRegex.exec(html)) !== null) {
+    const name = clean(match[1]);
+    if (knownTeams.has(name)) anchors.push({ name, end: anchorRegex.lastIndex });
+  }
+
   const teams = {};
-  const rows = html.match(/<tr\b[\s\S]*?<\/tr>/gi) || [];
-  let maxCells = 0;
-  for (const row of rows) {
-    const cells = [...row.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(m => clean(m[1]));
-    maxCells = Math.max(maxCells, cells.length);
-    if (cells.length < 15) continue;
-    const name = cells[1];
-    if (!name || !/[A-Za-z]/.test(name)) continue;
-    // Last 5 results occupy separate text cells; discard non-numeric cells first.
-    // Numeric order: MP, W, L, WR%, Form, PPG, OR, DR, Pace, RPG...
-    const nums = cells.slice(2)
-      .map(v => v.replace(/,/g, "").trim())
-      .filter(v => /^-?\d+(?:\.\d+)?%?$/.test(v))
+  for (let i = 0; i < anchors.length; i++) {
+    const current = anchors[i];
+    const nextStart = anchors[i + 1] ? html.indexOf("<a", current.end) : -1;
+    // Use the next recognized team anchor as the boundary, not arbitrary links.
+    const nextTeam = anchors[i + 1];
+    const segmentEnd = nextTeam ? html.lastIndexOf("<a", nextTeam.end) : Math.min(html.length, current.end + 5000);
+    const segment = html.slice(current.end, segmentEnd > current.end ? segmentEnd : Math.min(html.length, current.end + 1800));
+    const plain = clean(segment);
+    const nums = (plain.match(/-?\d+(?:\.\d+)?%?/g) || [])
       .map(v => Number(v.replace("%", "")));
-    const ppg = nums[5], off = nums[6], def = nums[7], pace = nums[8];
-    if ([ppg, off, def, pace].every(Number.isFinite) && off > 80 && off < 140 && def > 80 && def < 140) {
-      teams[name.toLowerCase()] = { name, ppg, off, def, pace };
+    // MP, W, L, WR%, Form, PPG, OR, DR, Pace
+    const [mp, wins, losses, winRate, form, ppg, off, def, pace] = nums;
+    if (
+      [mp, wins, losses, winRate, form, ppg, off, def, pace].every(Number.isFinite) &&
+      mp >= 1 && mp <= 100 && wins >= 0 && wins <= 82 &&
+      losses >= 0 && losses <= 82 && ppg > 70 && ppg < 150 &&
+      off > 80 && off < 140 && def > 80 && def < 140 &&
+      pace > 80 && pace < 115
+    ) {
+      teams[current.name.toLowerCase()] = { name: current.name, ppg, off, def, pace };
     }
   }
+
   if (Object.keys(teams).length < 20) {
-    const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "sin título";
-    const anchor = html.indexOf("San Antonio Spurs");
-    const excerpt = anchor >= 0 ? html.slice(Math.max(0, anchor - 900), Math.min(html.length, anchor + 1800)) : html.slice(0, 1800);
-    const sample = excerpt.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/\s+/g, " ").trim().slice(0, 1600);
-    throw new Error("Lectura BasketballStats incompleta: equipos=" + Object.keys(teams).length + ", filas=" + rows.length + ", maxCeldas=" + maxCells + ", html=" + html.length + ", título=" + clean(title) + ", fragmentoHTML=" + sample);
+    throw new Error("BasketballStats: se detectaron " + anchors.length +
+      " enlaces de equipos, pero solo " + Object.keys(teams).length +
+      " registros estadísticos válidos. Se cancela el análisis para evitar datos inventados.");
   }
   nbaCache = { at: Date.now(), teams };
   return teams;
 }
-
 function findTeam(teams, name) {
   const target = String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   let best = null, bestScore = 0;
