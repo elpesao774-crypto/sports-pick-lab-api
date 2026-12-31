@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sports Pick Lab</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#101522;color:#f4f7fb;font-family:Arial,sans-serif;padding:20px}
+.container{max-width:760px;margin:auto}
+h1{color:#43e0a0;text-align:center;margin-bottom:6px}
+.sub{text-align:center;color:#aab3c5;margin-top:0}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0}
+button,select,input{padding:12px;border-radius:9px;border:1px solid #354158;background:#202b3e;color:white;font-size:15px}
+button{cursor:pointer}
+.tab.active,.main{background:#16a477;border:0;color:white}
+.controls{display:grid;gap:10px}
+.controls input,.controls select{width:100%}
+.main{font-weight:bold;width:100%;padding:15px}
+#message{margin:20px 0;color:#43e0a0;text-align:center}
+.game{background:#202b3e;padding:18px;border-radius:12px;margin:12px 0}
+.teams{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:center}
+.team{flex:1;min-width:0;overflow-wrap:anywhere}
+.team img{width:42px;height:42px;object-fit:contain}
+.score{font-size:25px;font-weight:bold;white-space:nowrap}
+.status{color:#43e0a0;text-align:center;margin-top:12px}
+.market{color:#aab3c5;margin-top:12px;text-align:center}
+.note{color:#8793a8;font-size:12px;text-align:center;line-height:1.5;margin-top:24px}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>SPORTS PICK LAB</h1>
+<p class="sub">Resultados y calendario deportivo</p>
+
+<div class="tabs">
+<button class="tab active" data-sport="nba">NBA</button>
+<button class="tab" data-sport="soccer">SOCCER</button>
+<button class="tab" data-sport="nhl">NHL</button>
+<button class="tab" data-sport="nfl">NFL</button>
+<button class="tab" data-sport="college">COLLEGE</button>
+</div>
+
+<div class="controls">
+<label for="date">Fecha del partido</label>
+<input type="date" id="date">
+<label for="market">Mercado</label>
+<select id="market"></select>
+<button class="main" id="show">SHOW RESULT</button>
+<button id="new">NEW PICK</button>
+</div>
+
+<div id="message">Selecciona un deporte y pulsa SHOW RESULT.</div>
+<div id="results"></div>
+<p class="note">La aplicación muestra partidos y resultados entregados por la API. Los mercados son etiquetas de análisis; no representan cuotas ni predicciones.</p>
+</div>
+
+<script>
+let sport="nba", games=[], shown=null;
+const markets={
+nba:["Moneyline","Spread","Over / Under Points"],
+soccer:["1X2","Double Chance","Over / Under Goals","Both Teams To Score"],
+nhl:["Moneyline","Puck Line","Over / Under Goals"],
+nfl:["Moneyline","Spread","Over / Under Points"],
+college:["Moneyline","Spread","Over / Under Points"]
+};
+const dateInput=document.getElementById("date");
+const today=new Date();
+dateInput.value=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
+function updateMarkets(){
+ document.getElementById("market").innerHTML=markets[sport].map(x=>`<option>${x}</option>`).join("");
+}
+updateMarkets();
+document.querySelectorAll(".tab").forEach(btn=>{
+ btn.addEventListener("click",()=>{
+  document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
+  btn.classList.add("active");
+  sport=btn.dataset.sport; games=[]; shown=null;
+  document.getElementById("results").innerHTML="";
+  updateMarkets();
+  document.getElementById("message").textContent="Deporte seleccionado. Pulsa SHOW RESULT.";
+ });
+});
+function getTeams(g){
+ const home=g.teams?.home || g.homeTeam || g.home || {};
+ const away=g.teams?.visitors || g.teams?.away || g.awayTeam || g.away || {};
+ const hs=g.scores?.home || {};
+ const as=g.scores?.visitors || g.scores?.away || {};
+ const status=g.status?.long || g.status?.short || (typeof g.status==="string"?g.status:"Programado");
+ return {
+  home:home.name || home.nickname || "Local",
+  away:away.name || away.nickname || "Visitante",
+  homeLogo:home.logo || "",
+  awayLogo:away.logo || "",
+  homeScore:hs.points ?? hs.total ?? g.homeScore ?? "-",
+  awayScore:as.points ?? as.total ?? g.awayScore ?? "-",
+  status
+ };
+}
+function displayGame(g){
+ shown=g;
+ const t=getTeams(g);
+ document.getElementById("results").innerHTML=`
+ <div class="game">
+  <div class="teams">
+   <div class="team">${t.homeLogo?`<img src="${t.homeLogo}" alt="">`:""}<p>${t.home}</p></div>
+   <div class="score">${t.homeScore} - ${t.awayScore}</div>
+   <div class="team">${t.awayLogo?`<img src="${t.awayLogo}" alt="">`:""}<p>${t.away}</p></div>
+  </div>
+  <div class="status">${t.status}</div>
+  <div class="market">Mercado seleccionado: ${document.getElementById("market").value}</div>
+ </div>`;
+}
+document.getElementById("show").addEventListener("click",async()=>{
+ const message=document.getElementById("message");
+ const results=document.getElementById("results");
+ const date=dateInput.value;
+ if(!date){message.textContent="Selecciona una fecha.";return;}
+ message.textContent="Cargando partidos...";
+ results.innerHTML=""; games=[]; shown=null;
+ try{
+  const response=await fetch(`/api/games?sport=${encodeURIComponent(sport)}&date=${encodeURIComponent(date)}`);
+  if(!response.ok)throw new Error("Error de API: "+response.status);
+  const data=await response.json();
+  games=Array.isArray(data.games)?data.games:(Array.isArray(data.response)?data.response:(Array.isArray(data.data)?data.data:[]));
+  if(!games.length){message.textContent="No se encontraron partidos para esa fecha y deporte.";return;}
+  message.textContent=`${games.length} partidos encontrados`;
+  displayGame(games[0]);
+ }catch(error){
+  message.textContent="No se pudieron cargar los partidos. Intenta otra vez.";
+  console.error(error);
+ }
+});
+document.getElementById("new").addEventListener("click",()=>{
+ if(!games.length){document.getElementById("message").textContent="Primero pulsa SHOW RESULT.";return;}
+ let index=Math.floor(Math.random()*games.length);
+ if(games.length>1 && games[index]===shown)index=(index+1)%games.length;
+ displayGame(games[index]);
+});
+</script>
+</body>
+</html>
