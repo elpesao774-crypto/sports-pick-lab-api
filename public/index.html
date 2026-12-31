@@ -178,18 +178,26 @@ function renderGames(){
  }).join("");
  root.querySelectorAll("[data-index]").forEach(b=>b.addEventListener("click",()=>selectGame(Number(b.dataset.index))));
 }
-function selectGame(index){
+async function selectGame(index){
  if(index<0||index>=games.length)return;
  selectedIndex=index;renderGames();
- const g=games[index],t=teamData(g);
- const market=document.getElementById("market").value;
- const forecast=marketForecast(g);
+ const g=games[index],t=teamData(g),market=document.getElementById("market").value;
  const analysis=document.getElementById("analysis");
- const forecastHtml=forecast.kind==="market"
-  ? '<h2>Pronóstico del mercado</h2><p><b>Selección:</b> '+forecast.pick+'</p><p><b>Probabilidad implícita ajustada:</b> '+(forecast.prob*100).toFixed(1)+'%</p><p><b>Cuota americana:</b> '+american(forecast.odds)+'</p><span class="status-pill">FAVORITO DEL MERCADO · NO ES +EV VALIDADO</span><p class="explain">'+forecast.reason+'</p>'
-  : '<h2>Pronóstico</h2><span class="status-pill">SIN APUESTA · DATOS INSUFICIENTES</span><p class="explain">'+forecast.reason+'</p>';
- analysis.innerHTML='<section class="analysis"><h2>'+ (t.away.name||"Visitante")+' @ '+(t.home.name||"Local")+'</h2><p class="explain"><b>Mercado solicitado:</b> '+market+'</p>'+forecastHtml+oddsHtml(g)+'<p class="explain"><b>Importante:</b> esta lectura utiliza las cuotas del mercado; no es todavía un pronóstico estadístico independiente ni demuestra valor esperado positivo (+EV). Para declarar +EV se necesita comparar una probabilidad propia, validada con estadísticas, contra la probabilidad de mercado sin margen.</p></section>';
+ analysis.innerHTML='<section class="analysis"><h2>'+ (t.away.name||"Visitante")+' @ '+(t.home.name||"Local")+'</h2><span class="status-pill">ANALIZANDO ESTADÍSTICAS...</span><p class="explain">Consultando el modelo estadístico para este partido y mercado.</p></section>';
  analysis.scrollIntoView({behavior:"smooth",block:"nearest"});
+ try{
+  const response=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sport,game:g,market})});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.message||result.error||("HTTP "+response.status));
+  const isPick=result.status==="EXPERIMENTAL"&&result.pick;
+  const probability=result.probability!==undefined?result.probability+"%":"No disponible";
+  const projection=result.projection?'<p><b>Proyección:</b> '+Object.entries(result.projection).map(([k,v])=>k+" "+v).join(" · ")+'</p>':"";
+  const marketProb=result.marketProbabilityNoVig!==null&&result.marketProbabilityNoVig!==undefined?'<p><b>Probabilidad de mercado sin margen:</b> '+result.marketProbabilityNoVig+'%</p>':"";
+  const recommendation=isPick?'<h2>Pronóstico preliminar</h2><p><b>Selección:</b> '+result.pick+'</p><p><b>Probabilidad estimada:</b> '+probability+'</p><p><b>Cuota americana:</b> '+(result.americanOdds||"No disponible")+'</p>'+projection+marketProb+'<span class="status-pill">EXPERIMENTAL · SIN +EV VALIDADO</span>':'<h2>Pronóstico</h2><span class="status-pill">SIN APUESTA · DATOS INSUFICIENTES</span>';
+  analysis.innerHTML='<section class="analysis"><h2>'+(t.away.name||"Visitante")+' @ '+(t.home.name||"Local")+'</h2><p class="explain"><b>Mercado:</b> '+market+'</p>'+recommendation+'<p class="explain">'+(result.note||result.message||"")+'</p>'+oddsHtml(g)+'<p class="explain"><b>Fuente estadística:</b> '+(result.source||"No disponible")+' · <b>Valor esperado:</b> '+(result.recommendation||"No validado")+'</p><p class="explain">Este modelo es experimental y no está calibrado mediante backtesting. No representa una garantía ni una recomendación de apuesta validada.</p></section>';
+ }catch(error){
+  analysis.innerHTML='<section class="analysis"><h2>Pronóstico</h2><span class="status-pill">SIN APUESTA · ERROR DE ANÁLISIS</span><p class="explain">'+error.message+'</p>'+oddsHtml(g)+'</section>';
+ }
 }
 document.getElementById("show").addEventListener("click",async()=>{
  const msg=document.getElementById("message"),root=document.getElementById("results");
