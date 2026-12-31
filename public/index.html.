@@ -1,0 +1,24 @@
+SPORTS PICK LAB FRONTEND — INSTALL NOTES
+
+This is the first frontend page for the existing Sports Pick Lab API.
+
+1. In the GitHub repository sports-pick-lab-api, create a folder named public.
+2. Inside public, create a file named index.html.
+3. Copy the contents of public/index.html from this package into that GitHub file and commit the change.
+4. IMPORTANT: the existing server.js must serve the public folder. Add these lines after the Express app is created (and before the final app.listen call):
+
+   import path from "path";
+   import { fileURLToPath } from "url";
+   const __filename = fileURLToPath(import.meta.url);
+   const __dirname = path.dirname(__filename);
+   app.use(express.static(path.join(__dirname, "public")));
+
+   If server.js already imports path/url or already has express.static, do not duplicate them.
+
+5. Commit the changes. Render should redeploy automatically.
+6. Open https://sports-pick-lab-api.onrender.com/
+
+The page calls the existing same-origin endpoint:
+  /api/games?sport=nba&date=YYYY-MM-DD
+
+This frontend does not invent odds or predictions. It displays the real fixtures/scores returned by the API. The existing backend must support the selected sport keys (nba, soccer, nhl, nfl, ncaa). The API response format is handled flexibly, but soccer/NFL/College may need backend endpoint/league parameter adjustments if the provider returns errors.
