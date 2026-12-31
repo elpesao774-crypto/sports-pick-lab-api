@@ -25,6 +25,17 @@ const SPORTS = {
   college: { sport: "football", league: "college-football" }
 };
 
+const SOCCER_LEAGUES = {
+  "eng.1": "Premier League",
+  "esp.1": "LaLiga",
+  "ita.1": "Serie A",
+  "ger.1": "Bundesliga",
+  "fra.1": "Ligue 1",
+  "uefa.champions": "Champions League",
+  "uefa.europa": "Europa League",
+  "uefa.europa.conf": "Conference League"
+};
+
 app.get("/", (req, res) => {
   res.json({
     status: "online",
@@ -41,7 +52,14 @@ app.get("/api/games", async (req, res) => {
     }
 
     const { sport, date } = req.query;
-    const config = SPORTS[sport];
+    const config = SPORTS[sport] ? { ...SPORTS[sport] } : null;
+    if (sport === "soccer") {
+      const requestedLeague = String(req.query.league || "eng.1");
+      if (!Object.prototype.hasOwnProperty.call(SOCCER_LEAGUES, requestedLeague)) {
+        return res.status(400).json({ error: "Unsupported soccer league.", supportedLeagues: SOCCER_LEAGUES });
+      }
+      config.league = requestedLeague;
+    }
 
     if (!config) {
       return res.status(400).json({
