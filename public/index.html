@@ -124,6 +124,50 @@ function oddsHtml(g){
  return '<div class="odds">'+entries.map(([label,value])=>'<div class="odd"><small>'+label+'</small><strong>'+value+'</strong></div>').join("")+'</div>'+
   '<p class="explain">Proveedor: '+(o.provider||"No indicado")+' · Actualización: '+(o.updatedAt?new Date(o.updatedAt).toLocaleString():"No indicada")+'</p>';
 }
+function implied(odds){
+ const n=Number(odds);if(!Number.isFinite(n)||n===0)return null;
+ return n>0?100/(n+100):(-n)/((-n)+100);
+}
+function marketForecast(g){
+ const o=getOdds(g),ml=o.moneyline||{},sp=o.spread||{},ou=o.overUnder||o.total||{};
+ const t=teamData(g),market=document.getElementById("market").value;
+ const home=t.home.name||"Local",away=t.away.name||"Visitante";
+ let candidates=[],lineText="",reason="";
+ if(["Moneyline","1X2"].includes(market)){
+  if(ml.home!==undefined)candidates.push({name:home,odds:Number(ml.home),p:implied(ml.home)});
+  if(ml.away!==undefined)candidates.push({name:away,odds:Number(ml.away),p:implied(ml.away)});
+  candidates=candidates.filter(x=>x.p!==null);
+  if(candidates.length===2){
+   const raw=candidates.reduce((s,x)=>s+x.p,0);
+   candidates.forEach(x=>x.fair=x.p/raw);
+   candidates.sort((a,b)=>b.fair-a.fair);
+   const best=candidates[0];
+   reason="El mercado coloca a "+best.name+" como favorito por tener la mayor probabilidad implícita entre las dos cuotas disponibles.";
+   return {pick:best.name+" gana (favorito del mercado)",prob:best.fair,odds:best.odds,reason,kind:"market"};
+  }
+  return {reason:"No hay cuotas suficientes para comparar ambos lados del Moneyline. En soccer tampoco se recibió una cuota de empate, por lo que no se puede presentar un pronóstico 1X2 completo.",kind:"none"};
+ }
+ if(market==="Spread"||market==="Puck Line"){
+  const line=Number(sp.line);
+  if(Number.isFinite(line)&&sp.home!==undefined&&sp.away!==undefined){
+   const hp=implied(sp.home),ap=implied(sp.away),sum=hp+ap;
+   const homeFav=line<0;
+   const pick=homeFav?home:away;
+   const odds=homeFav?Number(sp.home):Number(sp.away);
+   const fair=(homeFav?hp:ap)/sum;
+   return {pick:pick+" "+(homeFav?line:"+"+Math.abs(line)),prob:fair,odds,reason:"La línea del spread identifica el lado favorito del mercado. Esta es una lectura de la línea, no una probabilidad independiente del resultado.",kind:"market"};
+  }
+ }
+ if(market==="Over / Under Points"||market==="Over / Under Goals"){
+  if(ou.total!==undefined&&ou.over!==undefined&&ou.under!==undefined){
+   return {reason:"La línea total es "+ou.total+". Las cuotas de Over y Under no muestran por sí solas qué lado tiene más probabilidad si ambos precios son parecidos. Hace falta un modelo de puntos/goles para elegir.",kind:"none"};
+  }
+ }
+ if(market==="Double Chance"||market==="Both Teams To Score"){
+  return {reason:"La fuente de cuotas conectada no entregó precios específicos para este mercado. No voy a reutilizar cuotas de otro mercado como si fueran equivalentes.",kind:"none"};
+ }
+ return {reason:"No hay una línea y precios suficientes para construir una lectura de mercado en este mercado.",kind:"none"};
+}
 function renderGames(){
  const root=document.getElementById("results");
  root.innerHTML=games.map((g,i)=>{
@@ -139,8 +183,12 @@ function selectGame(index){
  selectedIndex=index;renderGames();
  const g=games[index],t=teamData(g);
  const market=document.getElementById("market").value;
+ const forecast=marketForecast(g);
  const analysis=document.getElementById("analysis");
- analysis.innerHTML='<section class="analysis"><h2>'+ (t.away.name||"Visitante")+' @ '+(t.home.name||"Local")+'</h2><span class="status-pill">SIN APUESTA · MODELO PENDIENTE</span><p class="explain"><b>Mercado solicitado:</b> '+market+'</p>'+oddsHtml(g)+'<p class="explain"><b>Evaluación:</b> todavía no existe una probabilidad propia validada para este enfrentamiento. Por eso no voy a convertir las cuotas del sportsbook en un supuesto pronóstico ni declarar +EV sin evidencia independiente.</p><p class="explain"><b>Qué falta para emitir un pick:</b> estadísticas recientes y de temporada comparables, rendimiento local/visitante, disponibilidad de jugadores y una estimación calibrada frente a la probabilidad implícita sin margen del mercado.</p></section>';
+ const forecastHtml=forecast.kind==="market"
+  ? '<h2>Pronóstico del mercado</h2><p><b>Selección:</b> '+forecast.pick+'</p><p><b>Probabilidad implícita ajustada:</b> '+(forecast.prob*100).toFixed(1)+'%</p><p><b>Cuota americana:</b> '+american(forecast.odds)+'</p><span class="status-pill">FAVORITO DEL MERCADO · NO ES +EV VALIDADO</span><p class="explain">'+forecast.reason+'</p>'
+  : '<h2>Pronóstico</h2><span class="status-pill">SIN APUESTA · DATOS INSUFICIENTES</span><p class="explain">'+forecast.reason+'</p>';
+ analysis.innerHTML='<section class="analysis"><h2>'+ (t.away.name||"Visitante")+' @ '+(t.home.name||"Local")+'</h2><p class="explain"><b>Mercado solicitado:</b> '+market+'</p>'+forecastHtml+oddsHtml(g)+'<p class="explain"><b>Importante:</b> esta lectura utiliza las cuotas del mercado; no es todavía un pronóstico estadístico independiente ni demuestra valor esperado positivo (+EV). Para declarar +EV se necesita comparar una probabilidad propia, validada con estadísticas, contra la probabilidad de mercado sin margen.</p></section>';
  analysis.scrollIntoView({behavior:"smooth",block:"nearest"});
 }
 document.getElementById("show").addEventListener("click",async()=>{
