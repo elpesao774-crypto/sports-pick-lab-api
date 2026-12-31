@@ -35,8 +35,10 @@ async function getNbaTeams() {
   }
   if (Object.keys(teams).length < 20) {
     const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "sin título";
-    const sample = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 220);
-    throw new Error("Lectura BasketballStats incompleta: equipos=" + Object.keys(teams).length + ", filas=" + rows.length + ", maxCeldas=" + maxCells + ", html=" + html.length + ", título=" + clean(title) + ", muestra=" + sample);
+    const anchor = html.indexOf("San Antonio Spurs");
+    const excerpt = anchor >= 0 ? html.slice(Math.max(0, anchor - 900), Math.min(html.length, anchor + 1800)) : html.slice(0, 1800);
+    const sample = excerpt.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/\s+/g, " ").trim().slice(0, 1600);
+    throw new Error("Lectura BasketballStats incompleta: equipos=" + Object.keys(teams).length + ", filas=" + rows.length + ", maxCeldas=" + maxCells + ", html=" + html.length + ", título=" + clean(title) + ", fragmentoHTML=" + sample);
   }
   nbaCache = { at: Date.now(), teams };
   return teams;
