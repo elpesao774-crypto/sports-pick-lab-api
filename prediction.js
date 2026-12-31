@@ -15,8 +15,10 @@ async function getNbaTeams() {
   const html = await response.text();
   const teams = {};
   const rows = html.match(/<tr\b[\s\S]*?<\/tr>/gi) || [];
+  let maxCells = 0;
   for (const row of rows) {
     const cells = [...row.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(m => clean(m[1]));
+    maxCells = Math.max(maxCells, cells.length);
     if (cells.length < 15) continue;
     const name = cells[1];
     if (!name || !/[A-Za-z]/.test(name)) continue;
@@ -31,7 +33,11 @@ async function getNbaTeams() {
       teams[name.toLowerCase()] = { name, ppg, off, def, pace };
     }
   }
-  if (Object.keys(teams).length < 20) throw new Error("No se pudieron leer suficientes equipos de BasketballStats; análisis cancelado.");
+  if (Object.keys(teams).length < 20) {
+    const title = (html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i) || [])[1] || "sin título";
+    const sample = html.replace(/<script[\\s\\S]*?<\\/script>/gi, " ").replace(/<style[\\s\\S]*?<\\/style>/gi, " ").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 220);
+    throw new Error("Lectura BasketballStats incompleta: equipos=" + Object.keys(teams).length + ", filas=" + rows.length + ", maxCeldas=" + maxCells + ", html=" + html.length + ", título=" + clean(title) + ", muestra=" + sample);
+  }
   nbaCache = { at: Date.now(), teams };
   return teams;
 }
