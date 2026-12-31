@@ -20,10 +20,13 @@ async function getNbaTeams() {
     if (cells.length < 15) continue;
     const name = cells[1];
     if (!name || !/[A-Za-z]/.test(name)) continue;
-    const nums = cells.slice(2).map(v => Number(v.replace("%", "")));
-    // After # and Team: MP, W, L, WR%, Last 5, Form, PPG, OR, DR, Pace, RPG, SPG, BPG, TPG, FPG.
-    // Last 5 and Form are text columns, so PPG/OR/DR/Pace are indexes 6–9.
-    const ppg = nums[6], off = nums[7], def = nums[8], pace = nums[9];
+    // Last 5 results occupy separate text cells; discard non-numeric cells first.
+    // Numeric order: MP, W, L, WR%, Form, PPG, OR, DR, Pace, RPG...
+    const nums = cells.slice(2)
+      .map(v => v.replace(/,/g, "").trim())
+      .filter(v => /^-?\d+(?:\.\d+)?%?$/.test(v))
+      .map(v => Number(v.replace("%", "")));
+    const ppg = nums[5], off = nums[6], def = nums[7], pace = nums[8];
     if ([ppg, off, def, pace].every(Number.isFinite) && off > 80 && off < 140 && def > 80 && def < 140) {
       teams[name.toLowerCase()] = { name, ppg, off, def, pace };
     }
