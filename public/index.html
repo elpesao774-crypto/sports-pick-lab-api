@@ -57,6 +57,7 @@ button{cursor:pointer}
 </div>
 <div class="controls">
 <div class="field"><label for="date">FECHA DEL PARTIDO</label><input type="date" id="date"></div>
+<div class="field" id="leagueField" style="display:none"><label for="league">LIGA / COMPETICIÓN</label><select id="league"><option value="eng.1">Premier League</option><option value="esp.1">LaLiga</option><option value="ita.1">Serie A</option><option value="ger.1">Bundesliga</option><option value="fra.1">Ligue 1</option><option value="uefa.champions">Champions League</option><option value="uefa.europa">Europa League</option><option value="uefa.europa.conf">Conference League</option></select></div>
 <div class="field"><label for="market">MERCADO A EVALUAR</label><select id="market"></select></div>
 </div>
 <div class="actions">
@@ -80,7 +81,12 @@ const markets={
 const dateInput=document.getElementById("date");
 const now=new Date();
 dateInput.value=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
-function updateMarkets(){document.getElementById("market").innerHTML=markets[sport].map(x=>'<option>'+x+'</option>').join("");}
+const leagueField=document.getElementById("leagueField");
+const leagueInput=document.getElementById("league");
+function updateMarkets(){
+ document.getElementById("market").innerHTML=markets[sport].map(x=>'<option>'+x+'</option>').join("");
+ leagueField.style.display=sport==="soccer"?"grid":"none";
+}
 updateMarkets();
 document.querySelectorAll(".tab").forEach(btn=>btn.addEventListener("click",()=>{
  document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
@@ -204,7 +210,8 @@ document.getElementById("show").addEventListener("click",async()=>{
  if(!dateInput.value){msg.textContent="Selecciona una fecha.";return;}
  msg.textContent="Cargando calendario...";root.innerHTML="";document.getElementById("analysis").innerHTML="";games=[];selectedIndex=-1;
  try{
-  const response=await fetch('/api/games?sport='+encodeURIComponent(sport)+'&date='+encodeURIComponent(dateInput.value));
+  const leagueParam=sport==="soccer"?"&league="+encodeURIComponent(leagueInput.value):"";
+  const response=await fetch('/api/games?sport='+encodeURIComponent(sport)+'&date='+encodeURIComponent(dateInput.value)+leagueParam);
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
   games=Array.isArray(data.games)?data.games:[];
@@ -218,6 +225,14 @@ document.getElementById("new").addEventListener("click",()=>{
  const next=(selectedIndex+1)%games.length;selectGame(next);
 });
 document.getElementById("market").addEventListener("change",()=>{if(selectedIndex>=0)selectGame(selectedIndex);});
+leagueInput.addEventListener("change",()=>{
+ if(sport==="soccer"){
+  games=[];selectedIndex=-1;
+  document.getElementById("results").innerHTML="";
+  document.getElementById("analysis").innerHTML="";
+  document.getElementById("message").textContent="Competición cambiada. Pulsa CARGAR PARTIDOS.";
+ }
+});
 </script>
 </body>
 </html>
