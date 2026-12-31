@@ -3,36 +3,25 @@ import express from "express";
 import cors from "cors";
 import path from "path";
 import { fileURLToPath } from "url";
+
 const app = express();
 app.use(cors());
 app.use(express.json());
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
 app.use(express.static(path.join(__dirname, "public")));
+
 const PORT = process.env.PORT || 3000;
-const API_KEY = process.env.API_SPORTS_KEY;
+const API_KEY = process.env.REALTIME_SPORTS_API_KEY;
 
 const SPORTS = {
-  nba: {
-    host: "https://v2.nba.api-sports.io",
-    endpoint: "/games"
-  },
-  soccer: {
-    host: "https://v3.football.api-sports.io",
-    endpoint: "/fixtures"
-  },
-  nhl: {
-    host: "https://v1.hockey.api-sports.io",
-    endpoint: "/games"
-  },
-  nfl: {
-    host: "https://v1.american-football.api-sports.io",
-    endpoint: "/games"
-  },
-  college: {
-    host: "https://v1.american-football.api-sports.io",
-    endpoint: "/games"
-  }
+  nba: { sport: "basketball", league: "nba" },
+  soccer: { sport: "soccer", league: "eng.1" },
+  nhl: { sport: "hockey", league: "nhl" },
+  nfl: { sport: "football", league: "nfl" },
+  college: { sport: "football", league: "college-football" }
 };
 
 app.get("/", (req, res) => {
@@ -46,7 +35,7 @@ app.get("/api/games", async (req, res) => {
   try {
     if (!API_KEY) {
       return res.status(500).json({
-        error: "API key is not configured on the server."
+        error: "Realtime Sports API key is missing."
       });
     }
 
@@ -65,61 +54,81 @@ app.get("/api/games", async (req, res) => {
       });
     }
 
-    const params = new URLSearchParams({ date });
-
-    if (sport === "soccer") {
-      params.set("timezone", "America/New_York");
-    }
-
-    if (sport === "college") {
-      const league = process.env.NCAA_LEAGUE_ID;
-
-      if (!league) {
-        return res.status(400).json({
-          error: "NCAA league ID has not been configured yet."
-        });
-      }
-
-      params.set("league", league);
-    }
+    const params = new URLSearchParams({
+      date,
+      limit: "100",
+      includeOdds: "true"
+    });
 
     const url =
-      `${config.host}${config.endpoint}?${params.toString()}`;
+      `https://www.realtimesportsapi.com/api/v1/sports/${config.sport}/leagues/${config.league}/events?${params}`;
 
     const response = await fetch(url, {
       method: "GET",
       headers: {
-        "x-apisports-key": API_KEY
+        Authorization: `Bearer ${API_KEY}`
       },
-      signal: AbortSignal.timeout(15000)
+      signal: AbortSignal.timeout(20000)
     });
 
     const data = await response.json();
 
-    if (!response.ok) {
-      return res.status(response.status).json({
-        error: "Sports provider request failed.",
+    if (!response.ok || data.success === false) {
+      return res.status(response.status || 502).json({
+        error: "Realtime Sports API request failed.",
         details: data
       });
     }
 
-    if (data.errors && Object.keys(data.errors).length > 0) {
-      return res.status(502).json({
-        error: "Sports provider returned an error.",
-        details: data.errors
-      });
-    }
+    const events = Array.isArray(data.data) ? data.data : [];
 
-    res.json({
+    const games = events.map(game => {
+      const home = game.homeTeam || {};
+      const away = game.awayTeam || {};
+
+      const logo = value => {
+        if (!value) return "";
+        return value.startsWith("http")
+          ? value
+          : `https://www.realtimesportsapi.com${value}`;
+      };
+
+      return {
+        ...game,
+        teams: {
+          home: {
+            name: home.name || "Local",
+            logo: logo(home.logo)
+          },
+          visitors: {
+            name: away.name || "Visitante",
+            logo: logo(away.logo)
+          }
+        },
+        scores: {
+          home: { points: home.score ?? null },
+          visitors: { points: away.score ?? null }
+        },
+        status: {
+          long:
+            game.status?.detail ||
+            game.status?.description ||
+            game.status?.state ||
+            "Programado"
+        }
+      };
+    });
+
+    return res.json({
       sport,
       date,
-      results: data.results ?? 0,
-      games: data.response ?? [],
-      source: "API-SPORTS"
+      results: games.length,
+      games,
+      source: "Realtime Sports API"
     });
 
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       error: "Could not retrieve games.",
       details: error.message
     });
@@ -127,5 +136,7 @@ app.get("/api/games", async (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Sports Pick Lab API running on port ${PORT}`);
+  console.log(`Sports Pick Lab running on port ${PORT}`);
 });
+
+
