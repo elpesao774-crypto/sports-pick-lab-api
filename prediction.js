@@ -34,8 +34,8 @@ async function getNbaTeams() {
     }
   }
   if (Object.keys(teams).length < 20) {
-    const title = (html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i) || [])[1] || "sin título";
-    const sample = html.replace(/<script[\\s\\S]*?<\\/script>/gi, " ").replace(/<style[\\s\\S]*?<\\/style>/gi, " ").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 220);
+    const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "sin título";
+    const sample = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 220);
     throw new Error("Lectura BasketballStats incompleta: equipos=" + Object.keys(teams).length + ", filas=" + rows.length + ", maxCeldas=" + maxCells + ", html=" + html.length + ", título=" + clean(title) + ", muestra=" + sample);
   }
   nbaCache = { at: Date.now(), teams };
