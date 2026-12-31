@@ -96,7 +96,7 @@ function teamData(g){
 function statusText(g){
  const s=g.status;
  if(typeof s==="string")return s;
- return s?.detail||s?.description||s?.shortDetail||s?.state||"Programado";
+ return s?.detail||s?.description||s?.shortDetail||s?.long||s?.state||"Programado";
 }
 function american(v){
  if(v===null||v===undefined||v==="")return "No disponible";
@@ -130,7 +130,7 @@ function renderGames(){
   const t=teamData(g);
   const home=t.home.name||"Local",away=t.away.name||"Visitante";
   const logos=(t.home.logo?'<img src="'+t.home.logo+'" alt="">':"")+(t.away.logo?'<img src="'+t.away.logo+'" alt="">':"");
-  return '<article class="game '+(i===selectedIndex?"selected":"")+'"><div class="game-top"><span>'+new Date(g.date||g.startTime||Date.now()).toLocaleString()+'</span><span>'+statusText(g)+'</span></div><div class="teams"><div class="team">'+(t.home.logo?'<img src="'+t.home.logo+'" alt=""><br>':"")+home+'</div><div class="vs">VS</div><div class="team">'+(t.away.logo?'<img src="'+t.away.logo+'" alt=""><br>':"")+away+'</div></div><button class="pick-btn" data-index="'+i+'">'+(i===selectedIndex?"PARTIDO SELECCIONADO":"ANALIZAR ESTE PARTIDO")+'</button></article>';
+  return '<article class="game '+(i===selectedIndex?"selected":"")+'"><div class="game-top"><span>'+new Date(g.date?.start||g.date||g.startTime||Date.now()).toLocaleString()+'</span><span>'+statusText(g)+'</span></div><div class="teams"><div class="team">'+(t.home.logo?'<img src="'+t.home.logo+'" alt=""><br>':"")+home+'</div><div class="vs">VS</div><div class="team">'+(t.away.logo?'<img src="'+t.away.logo+'" alt=""><br>':"")+away+'</div></div><button class="pick-btn" data-index="'+i+'">'+(i===selectedIndex?"PARTIDO SELECCIONADO":"ANALIZAR ESTE PARTIDO")+'</button></article>';
  }).join("");
  root.querySelectorAll("[data-index]").forEach(b=>b.addEventListener("click",()=>selectGame(Number(b.dataset.index))));
 }
