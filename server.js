@@ -3,6 +3,7 @@ import express from "express";
 import cors from "cors";
 import path from "path";
 import { fileURLToPath } from "url";
+import { analyzeGame } from "./prediction.js";
 
 const app = express();
 app.use(cors());
@@ -130,6 +131,22 @@ app.get("/api/games", async (req, res) => {
   } catch (error) {
     return res.status(500).json({
       error: "Could not retrieve games.",
+      details: error.message
+    });
+  }
+});
+
+
+app.post("/api/analyze", async (req, res) => {
+  try {
+    const { sport, game, market } = req.body || {};
+    if (!SPORTS[sport]) return res.status(400).json({ error: "Unsupported sport." });
+    const result = await analyzeGame({ sport, game, market });
+    return res.json(result);
+  } catch (error) {
+    return res.status(502).json({
+      status: "NO_BET",
+      message: "No fue posible completar el análisis estadístico.",
       details: error.message
     });
   }
