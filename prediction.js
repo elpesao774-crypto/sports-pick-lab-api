@@ -2,7 +2,7 @@ const CACHE_MS = 30 * 60 * 1000;
 let nbaCache = { at: 0, teams: null };
 
 function clean(value = "") {
-  return String(value).replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/\\s+/g, " ").trim();
+  return String(value).replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 }
 
 async function getNbaTeams() {
@@ -14,9 +14,9 @@ async function getNbaTeams() {
   if (!response.ok) throw new Error("BasketballStats respondió HTTP " + response.status);
   const html = await response.text();
   const teams = {};
-  const rows = html.match(/<tr\\b[\\s\\S]*?<\\/tr>/gi) || [];
+  const rows = html.match(/<tr\b[\s\S]*?<\/tr>/gi) || [];
   for (const row of rows) {
-    const cells = [...row.matchAll(/<t[dh]\\b[^>]*>([\\s\\S]*?)<\\/t[dh]>/gi)].map(m => clean(m[1]));
+    const cells = [...row.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(m => clean(m[1]));
     if (cells.length < 15) continue;
     const name = cells[1];
     if (!name || !/[A-Za-z]/.test(name)) continue;
