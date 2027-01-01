@@ -71,7 +71,8 @@ const FOOTBALL_DATA_COMPETITIONS = {
   "ger.1": "BL1",
   "fra.1": "FL1",
   "ned.1": "DED",
-  "por.1": "PPL"
+  "por.1": "PPL",
+  "uefa.champions": "CL"
 };
 const footballDataCache = new Map();
 
