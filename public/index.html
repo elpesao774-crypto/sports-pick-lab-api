@@ -85,6 +85,7 @@ const leagueField=document.getElementById("leagueField");
 const leagueInput=document.getElementById("league");
 function updateMarkets(){
  document.getElementById("market").innerHTML=markets[sport].map(x=>'<option>'+x+'</option>').join("");
+ document.getElementById("market").parentElement.style.display=["soccer","nba","nfl"].includes(sport)?"none":"grid";
  leagueField.style.display=sport==="soccer"?"grid":"none";
 }
 updateMarkets();
@@ -187,22 +188,32 @@ function renderGames(){
 async function selectGame(index){
  if(index<0||index>=games.length)return;
  selectedIndex=index;renderGames();
- const g=games[index],t=teamData(g),market=document.getElementById("market").value;
+ const g=games[index],t=teamData(g);
  const analysis=document.getElementById("analysis");
- analysis.innerHTML='<section class="analysis"><h2>'+ (t.away.name||"Visitante")+' @ '+(t.home.name||"Local")+'</h2><span class="status-pill">ANALIZANDO ESTADÍSTICAS...</span><p class="explain">Consultando el modelo estadístico para este partido y mercado.</p></section>';
+ const allMarkets={
+  soccer:["1X2","Double Chance","Spread (Asian Handicap)","Over / Under Goals","Both Teams To Score","Corners Over / Under"],
+  nba:["Moneyline","Spread","Over / Under Points"],
+  nfl:["Moneyline","Spread","Over / Under Points"]
+ };
+ const selectedMarkets=allMarkets[sport]||[document.getElementById("market").value];
+ analysis.innerHTML='<section class="analysis"><h2>'+ (t.away.name||"Visitante")+' @ '+(t.home.name||"Local")+'</h2><span class="status-pill">ANALIZANDO TODOS LOS MERCADOS...</span><p class="explain">Generando el informe completo automáticamente. No necesitas elegir mercados uno por uno.</p></section>';
  analysis.scrollIntoView({behavior:"smooth",block:"nearest"});
  try{
-  const response=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sport,game:g,market,league:sport==="soccer"?leagueInput.value:null})});
-  const result=await response.json();
-  if(!response.ok)throw new Error((result.message||result.error||("HTTP "+response.status))+(result.details?" · Detalle: "+result.details:""));
-  const isPick=result.status==="EXPERIMENTAL"&&result.pick;
-  const probability=result.probability!==undefined?result.probability+"%":"No disponible";
-  const projection=result.projection?'<p><b>Proyección:</b> '+Object.entries(result.projection).map(([k,v])=>k+" "+v).join(" · ")+'</p>':"";
-  const marketProb=result.marketProbabilityNoVig!==null&&result.marketProbabilityNoVig!==undefined?'<p><b>Probabilidad de mercado sin margen:</b> '+result.marketProbabilityNoVig+'%</p>':"";
-  const recommendation=isPick?'<h2>Pronóstico preliminar</h2><p><b>Selección:</b> '+result.pick+'</p><p><b>Probabilidad estimada:</b> '+probability+'</p><p><b>Cuota americana:</b> '+(result.americanOdds||"No disponible")+'</p>'+projection+marketProb+'<span class="status-pill">EXPERIMENTAL · SIN +EV VALIDADO</span>':'<h2>Pronóstico</h2><span class="status-pill">SIN APUESTA · DATOS INSUFICIENTES</span>';
-  analysis.innerHTML='<section class="analysis"><h2>'+(t.away.name||"Visitante")+' @ '+(t.home.name||"Local")+'</h2><p class="explain"><b>Mercado:</b> '+market+'</p>'+recommendation+'<p class="explain">'+(result.note||result.message||"")+'</p>'+oddsHtml(g)+'<p class="explain"><b>Fuente estadística:</b> '+(result.source||"No disponible")+' · <b>Valor esperado:</b> '+(result.recommendation||"No validado")+'</p><p class="explain">Este modelo es experimental y no está calibrado mediante backtesting. No representa una garantía ni una recomendación de apuesta validada.</p></section>';
+  const results=await Promise.all(selectedMarkets.map(async market=>{
+   const response=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sport,game:g,market,league:sport==="soccer"?leagueInput.value:null})});
+   const result=await response.json();
+   if(!response.ok)throw new Error((result.message||result.error||("HTTP "+response.status))+(result.details?" · Detalle: "+result.details:""));
+   return {market,result};
+  }));
+  const cards=results.map(({market,result})=>{
+   const isPick=result.status==="EXPERIMENTAL"&&result.pick;
+   const projection=result.projection?'<p><b>Proyección:</b> '+Object.entries(result.projection).map(([k,v])=>k+" "+v).join(" · ")+'</p>':"";
+   const marketProb=result.marketProbabilityNoVig!==null&&result.marketProbabilityNoVig!==undefined?'<p><b>Probabilidad de mercado sin margen:</b> '+result.marketProbabilityNoVig+'%</p>':"";
+   return '<section class="analysis market-card"><h2>'+market+'</h2>'+(isPick?'<h3>Selección: '+result.pick+'</h3><p><b>Probabilidad estimada:</b> '+result.probability+'%</p><p><b>Cuota americana:</b> '+(result.americanOdds||"No disponible")+'</p>'+projection+marketProb+'<span class="status-pill">EXPERIMENTAL · SIN +EV VALIDADO</span>':'<span class="status-pill">SIN APUESTA · DATOS INSUFICIENTES</span>')+'<p class="explain">'+(result.note||result.message||"Sin explicación disponible.")+'</p><p class="explain"><b>Fuente:</b> '+(result.source||"No disponible")+' · <b>Valor esperado:</b> '+(result.recommendation||"No validado")+'</p></section>';
+  }).join("");
+  analysis.innerHTML='<section class="analysis"><h2>Informe completo: '+(t.away.name||"Visitante")+' @ '+(t.home.name||"Local")+'</h2><p class="explain">Todos los mercados se evalúan automáticamente al seleccionar el partido.</p>'+cards+'<p class="explain">Los mercados SIN APUESTA no tienen datos suficientes o un modelo integrado. Las probabilidades experimentales todavía no están calibradas.</p></section>';
  }catch(error){
-  analysis.innerHTML='<section class="analysis"><h2>Pronóstico</h2><span class="status-pill">SIN APUESTA · ERROR DE ANÁLISIS</span><p class="explain">'+error.message+'</p>'+oddsHtml(g)+'</section>';
+  analysis.innerHTML='<section class="analysis"><h2>Informe completo</h2><span class="status-pill">ERROR DE ANÁLISIS</span><p class="explain">'+error.message+'</p>'+oddsHtml(g)+'</section>';
  }
 }
 document.getElementById("show").addEventListener("click",async()=>{
@@ -216,7 +227,7 @@ document.getElementById("show").addEventListener("click",async()=>{
   if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
   games=Array.isArray(data.games)?data.games:[];
   if(!games.length){msg.textContent="No se encontraron partidos para esa fecha.";return;}
-  msg.textContent=games.length+" partidos encontrados · Selecciona uno para revisar sus cuotas y estado de análisis.";
+  msg.textContent=games.length+" partidos encontrados · Selecciona uno para generar el informe completo automáticamente.";
   renderGames();selectGame(0);
  }catch(error){msg.textContent="No se pudieron cargar los partidos: "+error.message;}
 });
@@ -224,7 +235,7 @@ document.getElementById("new").addEventListener("click",()=>{
  if(!games.length){document.getElementById("message").textContent="Primero carga los partidos.";return;}
  const next=(selectedIndex+1)%games.length;selectGame(next);
 });
-document.getElementById("market").addEventListener("change",()=>{if(selectedIndex>=0)selectGame(selectedIndex);});
+document.getElementById("market").addEventListener("change",()=>{});
 leagueInput.addEventListener("change",()=>{
  if(sport==="soccer"){
   games=[];selectedIndex=-1;
