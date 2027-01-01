@@ -256,6 +256,78 @@ app.post("/api/picks", async (req, res) => {
   }
 });
 
+app.post("/api/picks/settle", async (req, res) => {
+  try {
+    const date = String(req.body?.date || "");
+    const sport = String(req.body?.sport || "nba");
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: "Fecha inválida." });
+    if (sport !== "nba") return res.status(400).json({ error: "La liquidación automática está habilitada inicialmente solo para NBA." });
+    if (!API_KEY) return res.status(503).json({ error: "Falta REALTIME_SPORTS_API_KEY." });
+
+    const pending = await supabaseRequest("picks?select=id,game_id,game_date,home_team,away_team,market,pick,result&sport=eq.nba&result=eq.pending&game_date=gte." + encodeURIComponent(date + "T00:00:00") + "&game_date=lte." + encodeURIComponent(date + "T23:59:59.999"), { method: "GET" });
+    if (!pending.length) return res.json({ checked: 0, settled: 0, message: "No hay picks NBA pendientes para esta fecha." });
+
+    const config = SPORTS.nba;
+    const params = new URLSearchParams({ date, limit: "100", includeOdds: "false" });
+    const response = await fetch("https://www.realtimesportsapi.com/api/v1/sports/" + config.sport + "/leagues/" + config.league + "/events?" + params, {
+      headers: { Authorization: "Bearer " + API_KEY }, signal: AbortSignal.timeout(20000)
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload.success === false) return res.status(502).json({ error: "No se pudieron consultar los resultados NBA del proveedor." });
+
+    const games = Array.isArray(payload.data) ? payload.data : [];
+    let settled = 0;
+    const updates = [];
+    for (const pick of pending) {
+      const game = games.find(g => String(g.id || g.eventId || g.uid || "") === String(pick.game_id));
+      if (!game) continue;
+      const statusText = String(game.status?.detail || game.status?.description || game.status?.state || "").toLowerCase();
+      const isFinal = /final|finished|complete|completed|ended|full time|ft/.test(statusText);
+      const homeScore = Number(game.homeTeam?.score);
+      const awayScore = Number(game.awayTeam?.score);
+      if (!isFinal || !Number.isFinite(homeScore) || !Number.isFinite(awayScore)) continue;
+
+      const margin = homeScore - awayScore;
+      const total = homeScore + awayScore;
+      const selection = String(pick.pick || "").trim();
+      let result = null;
+      if (pick.market === "Moneyline") {
+        const winner = margin > 0 ? pick.home_team : margin < 0 ? pick.away_team : "Empate";
+        result = selection.toLowerCase() === String(winner).toLowerCase() ? "won" : "lost";
+      } else if (pick.market === "Spread") {
+        const m = selection.match(/^(.+?)\\s+([+-]\\d+(?:\\.\\d+)?)$/);
+        if (m) {
+          const team = m[1].trim().toLowerCase();
+          const line = Number(m[2]);
+          const teamIsHome = team === String(pick.home_team).toLowerCase();
+          const teamIsAway = team === String(pick.away_team).toLowerCase();
+          if (teamIsHome || teamIsAway) {
+            const adjusted = (teamIsHome ? margin : -margin) + line;
+            result = adjusted > 0 ? "won" : adjusted < 0 ? "lost" : "push";
+          }
+        }
+      } else if (pick.market === "Over / Under Points") {
+        const m = selection.match(/^(over|under)\\s+(\\d+(?:\\.\\d+)?)$/i);
+        if (m) {
+          const line = Number(m[2]);
+          result = total > line ? (m[1].toLowerCase() === "over" ? "won" : "lost")
+            : total < line ? (m[1].toLowerCase() === "under" ? "won" : "lost") : "push";
+        }
+      }
+      if (result) {
+        await supabaseRequest("picks?id=eq." + encodeURIComponent(pick.id), {
+          method: "PATCH", body: JSON.stringify({ result, settled_at: new Date().toISOString() }), prefer: "return=minimal"
+        });
+        settled++;
+        updates.push({ id: pick.id, market: pick.market, result });
+      }
+    }
+    return res.json({ checked: pending.length, settled, updates, message: "Solo se liquidan mercados NBA reconocidos con partido final y marcador válido." });
+  } catch (error) {
+    return res.status(error.status || 502).json({ error: "No se pudieron actualizar los resultados.", details: error.message });
+  }
+});
+
 app.get("/api/picks", async (req, res) => {
   try {
     const date = String(req.query.date || "");
