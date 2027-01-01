@@ -5,50 +5,59 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sports Pick Lab</title>
 <style>
-:root{color-scheme:dark;--bg:#0d1422;--panel:#182438;--panel2:#202f46;--line:#31445f;--muted:#9eacc1;--green:#35d49a;--red:#ff7272}
+:root{color-scheme:dark;--bg:#070d17;--panel:#101b2a;--panel2:#142437;--line:#24394c;--muted:#91a2b7;--green:#45ef91;--green2:#19b96e;--red:#ff707c}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:#f4f7fb;font-family:Arial,sans-serif;padding:18px}
-.container{max-width:900px;margin:auto}
-h1{color:var(--green);text-align:center;margin:8px 0}
-.sub{text-align:center;color:var(--muted);margin:0 0 22px}
-.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
-button,select,input{padding:12px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:white;font-size:15px}
-button{cursor:pointer}
-.tab.active,.main{background:#168a68;border-color:#168a68}
-.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
-.controls label{font-size:13px;color:var(--muted)}
-.field{display:grid;gap:6px}
-.controls input,.controls select{width:100%}
-.actions{display:flex;gap:10px;margin-top:12px}
-.actions button{flex:1}
-.main{font-weight:bold}
-#message{margin:18px 0;color:var(--green);text-align:center}
-.game-list{display:grid;gap:10px}
-.game{background:var(--panel);border:1px solid var(--line);padding:14px;border-radius:12px}
-.game.selected{border:2px solid var(--green)}
-.game-top{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:12px;margin-bottom:10px}
-.teams{display:flex;align-items:center;gap:8px;text-align:center}
-.team{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:bold}
-.team img{width:32px;height:32px;object-fit:contain;vertical-align:middle}
-.vs{color:var(--muted);font-size:12px}
-.pick-btn{width:100%;margin-top:12px;padding:9px}
-.analysis{margin-top:16px;background:#142238;border:1px solid var(--line);border-radius:12px;padding:16px}
-.analysis h2{font-size:18px;margin:0 0 10px}
-.status-pill{display:inline-block;border:1px solid #a77b37;color:#ffd18a;padding:6px 10px;border-radius:20px;font-size:12px;font-weight:bold}
+body{margin:0;background:radial-gradient(ellipse at 50% -20%,#173047 0%,#0a1421 48%,var(--bg) 78%);color:#f5f8fb;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding:0 18px 40px;min-height:100vh}
+.container{max-width:1060px;margin:auto}
+h1{color:#f8fbff;text-align:left;margin:0;font-size:clamp(25px,4vw,36px);letter-spacing:-1.2px;font-weight:850}
+.sub{text-align:left;color:var(--muted);margin:4px 0 22px;font-size:14px}
+.container>h1,.container>.sub{padding-left:4px}
+.container>h1{padding-top:28px}
+.tabs{display:flex;gap:9px;margin:20px 0 18px;overflow-x:auto;padding:3px 1px 9px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+button,select,input{padding:12px 15px;border-radius:12px;border:1px solid var(--line);background:#111f30;color:#f6f9fc;font-size:14px;font-weight:650;min-height:44px}
+button{cursor:pointer;transition:transform .15s ease,border-color .15s ease,background .15s ease}
+button:hover{border-color:#4ce99a;transform:translateY(-1px)}
+.tab{white-space:nowrap;min-width:84px;background:#101d2c;color:#d6e0ec;border-radius:13px}
+.tab.active,.main{background:linear-gradient(135deg,#58f68e,#20c978);border-color:#40e98b;color:#04140c;box-shadow:0 7px 22px #22d47b22}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end;background:#0e1a29cc;border:1px solid var(--line);border-radius:18px;padding:16px}
+.controls label{font-size:11px;color:#a5b5c8;font-weight:800;letter-spacing:.08em}
+.field{display:grid;gap:7px}
+.controls input,.controls select{width:100%;background:#14263a}
+.actions{display:flex;flex-wrap:wrap;gap:9px;margin:12px 0 4px}
+.actions button{flex:1 1 150px}
+.main{font-weight:850}
+#message{margin:14px 0 18px;color:var(--green);font-size:13px;text-align:left;padding:0 3px;line-height:1.5}
+.game-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.game{background:linear-gradient(145deg,#142337,#0e1928);border:1px solid var(--line);padding:16px;border-radius:17px;box-shadow:0 8px 24px #0002}
+.game.selected{border:1px solid var(--green);box-shadow:0 0 0 1px #45ef9140,0 8px 25px #0003}
+.game-top{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:11px;margin-bottom:14px}
+.teams{display:flex;align-items:center;gap:10px;text-align:center}
+.team{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:750;font-size:14px;line-height:1.35}
+.team img{width:38px;height:38px;object-fit:contain;vertical-align:middle;margin-bottom:5px}
+.vs{color:#71849b;font-size:11px;font-weight:800}
+.pick-btn{width:100%;margin-top:14px;padding:10px;border-radius:10px;background:#13283a;color:#baf8d4;border-color:#24533f}
+.analysis{margin-top:16px;background:linear-gradient(145deg,#122237,#0c1725);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 10px 30px #0002}
+.analysis h2{font-size:18px;margin:0 0 12px;letter-spacing:-.3px}
+.analysis h3{font-size:16px}
+.status-pill{display:inline-block;border:1px solid #3b795b;color:#8df4b8;background:#163529;padding:6px 10px;border-radius:20px;font-size:11px;font-weight:850;letter-spacing:.03em}
 .odds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
-.odd{background:var(--panel2);padding:10px;border-radius:8px;text-align:center}
-.odd small{display:block;color:var(--muted);margin-bottom:5px}
-.odd strong{font-size:17px}
-.explain{color:var(--muted);font-size:13px;line-height:1.55;margin-top:12px}
-.history-item{background:var(--panel);border:1px solid var(--line);padding:12px;border-radius:10px;margin:8px 0}.history-item small{color:var(--muted)}
-.note{color:#8190a7;font-size:12px;text-align:center;line-height:1.5;margin-top:22px}
-@media(max-width:560px){body{padding:12px}.controls{grid-template-columns:1fr}.odds{grid-template-columns:1fr 1fr}.actions{flex-direction:column}}
+.odd{background:#0b1725;border:1px solid #22394d;padding:12px;border-radius:11px;text-align:center}
+.odd small{display:block;color:var(--muted);margin-bottom:5px;font-size:11px}
+.odd strong{font-size:17px;color:#f7fbff}
+.explain{color:var(--muted);font-size:13px;line-height:1.6;margin-top:12px}
+.history-item{background:#0d1a29;border:1px solid #263a50;padding:14px;border-radius:13px;margin:9px 0;line-height:1.5}
+.history-item small{color:var(--muted)}
+.note{color:#75869b;font-size:11px;text-align:center;line-height:1.6;margin:25px auto 0;max-width:760px}
+#history:empty,#performance:empty,#analysis:empty{display:none}
+@media(max-width:700px){body{padding:0 12px 30px}.container>h1{padding-top:22px}.controls{grid-template-columns:1fr;padding:13px}.game-list{grid-template-columns:1fr}.actions{display:grid;grid-template-columns:1fr 1fr}.actions button{min-width:0;padding:11px 8px;font-size:12px}.tabs{gap:7px}.tab{min-width:74px;padding:10px 13px}.analysis{padding:15px}.odds{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:380px){.actions{grid-template-columns:1fr}.game{padding:13px}.team{font-size:13px}}
 </style>
 </head>
 <body>
 <div class="container">
-<h1>SPORTS PICK LAB</h1>
-<p class="sub">Análisis de partidos y oportunidades de apuesta</p>
+<h1><span style="color:#45ef91">◈</span> SPORTS PICK LAB</h1>
+<p class="sub">PRO ANALYTICS · Análisis deportivo y oportunidades de apuesta</p>
 <div class="tabs">
 <button class="tab active" data-sport="nba">NBA</button>
 <button class="tab" data-sport="soccer">SOCCER</button>
