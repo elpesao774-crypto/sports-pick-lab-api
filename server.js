@@ -157,9 +157,9 @@ app.get("/api/games", async (req, res) => {
 
 app.post("/api/analyze", async (req, res) => {
   try {
-    const { sport, game, market } = req.body || {};
+    const { sport, game, market, league } = req.body || {};
     if (!SPORTS[sport]) return res.status(400).json({ error: "Unsupported sport." });
-    const result = await analyzeGame({ sport, game, market });
+    const result = await analyzeGame({ sport, game, market, league });
     return res.json(result);
   } catch (error) {
     return res.status(502).json({
