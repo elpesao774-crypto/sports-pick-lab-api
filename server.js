@@ -250,7 +250,7 @@ app.get("/api/picks", async (req, res) => {
     return res.status(error.status || 502).json({ error: "No se pudo cargar el historial.", details: error.message });
   }
 });
-\napp.listen(PORT, () => {
+app.listen(PORT, () => {
   console.log(`Sports Pick Lab running on port ${PORT}`);
 });
 
