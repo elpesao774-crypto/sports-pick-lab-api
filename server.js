@@ -250,6 +250,72 @@ app.get("/api/picks", async (req, res) => {
     return res.status(error.status || 502).json({ error: "No se pudo cargar el historial.", details: error.message });
   }
 });
+
+app.get("/api/top-picks", async (req, res) => {
+  try {
+    const sport = String(req.query.sport || "");
+    const date = String(req.query.date || "");
+    const requestedLeague = String(req.query.league || "eng.1");
+    if (!["nba", "soccer"].includes(sport)) return res.status(400).json({ error: "Top 3 disponible solo para NBA y Soccer." });
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: "Fecha inválida." });
+    const config = { ...SPORTS[sport] };
+    if (sport === "soccer") {
+      if (!Object.prototype.hasOwnProperty.call(SOCCER_LEAGUES, requestedLeague)) return res.status(400).json({ error: "Competición no soportada." });
+      config.league = requestedLeague;
+    }
+    if (!API_KEY) return res.status(500).json({ error: "Falta REALTIME_SPORTS_API_KEY en Render." });
+    const params = new URLSearchParams({ date, limit: "100", includeOdds: "true" });
+    const url = `https://www.realtimesportsapi.com/api/v1/sports/${config.sport}/leagues/${config.league}/events?${params}`;
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${API_KEY}` }, signal: AbortSignal.timeout(20000) });
+    const payload = await response.json();
+    if (!response.ok || payload.success === false) return res.status(response.status || 502).json({ error: "No se pudieron cargar los partidos.", details: payload });
+    const games = Array.isArray(payload.data) ? payload.data : [];
+    const markets = sport === "nba"
+      ? ["Moneyline", "Spread", "Over / Under Points"]
+      : ["1X2", "Double Chance", "Spread (Asian Handicap)", "Over / Under Goals", "Both Teams To Score"];
+    const candidates = [];
+    const skipped = [];
+    for (const game of games) {
+      for (const market of markets) {
+        try {
+          const result = await analyzeGame({ sport, game, market, league: requestedLeague });
+          if (result.status !== "EXPERIMENTAL" || !result.pick || !Number.isFinite(Number(result.probability)) || !result.americanOdds) {
+            skipped.push({ game: game.name || game.shortName || "Partido", market, reason: result.message || "Faltan datos/odds verificables." });
+            continue;
+          }
+          candidates.push({
+            gameId: String(game.id || game.eventId || game.uid || ""),
+            game: game.name || game.shortName || ((game.awayTeam?.name || "Visitante") + " @ " + (game.homeTeam?.name || "Local")),
+            homeTeam: game.homeTeam?.name || "",
+            awayTeam: game.awayTeam?.name || "",
+            kickoff: game.date?.start || game.date || game.startTime || null,
+            market, pick: result.pick, probability: Number(result.probability),
+            americanOdds: result.americanOdds, marketProbabilityNoVig: result.marketProbabilityNoVig ?? null,
+            projection: result.projection || null, note: result.note || "", source: result.source || "Modelo experimental"
+          });
+        } catch (error) {
+          skipped.push({ game: game.name || game.shortName || "Partido", market, reason: error.message });
+        }
+      }
+    }
+    candidates.sort((a, b) => {
+      const aEdge = a.marketProbabilityNoVig == null ? -999 : a.probability - Number(a.marketProbabilityNoVig);
+      const bEdge = b.marketProbabilityNoVig == null ? -999 : b.probability - Number(b.marketProbabilityNoVig);
+      return bEdge - aEdge;
+    });
+    const eligible = candidates.filter(x => x.marketProbabilityNoVig != null && x.probability > Number(x.marketProbabilityNoVig));
+    return res.json({
+      sport, date, league: sport === "soccer" ? requestedLeague : null,
+      picks: eligible.slice(0, 3).map(x => ({ ...x, modelEdgePercentagePoints: +(x.probability - Number(x.marketProbabilityNoVig)).toFixed(1) })),
+      candidatesEvaluated: candidates.length, skippedCount: skipped.length,
+      status: eligible.length ? "EXPERIMENTAL" : "NO_BET",
+      message: "Ranking experimental: modelos pendientes de calibración y backtesting. No representa +EV validado."
+    });
+  } catch (error) {
+    return res.status(502).json({ error: "No se pudo generar el Top 3.", details: error.message });
+  }
+});
+
 app.listen(PORT, () => {
   console.log(`Sports Pick Lab running on port ${PORT}`);
 });
