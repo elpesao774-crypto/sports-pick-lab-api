@@ -301,24 +301,38 @@ app.get("/api/top-picks", async (req, res) => {
       const bEdge = b.marketProbabilityNoVig == null ? -999 : b.probability - Number(b.marketProbabilityNoVig);
       return bEdge - aEdge;
     });
-    const ranked = candidates
-      .filter(x => x.marketProbabilityNoVig != null && Number.isFinite(Number(x.marketProbabilityNoVig)))
-      .sort((a, b) => {
-        const edgeA = a.probability - Number(a.marketProbabilityNoVig);
-        const edgeB = b.probability - Number(b.marketProbabilityNoVig);
-        return edgeB - edgeA || b.probability - a.probability;
-      });
-    const top = ranked.slice(0, 3).map(x => ({
-      ...x,
-      modelEdgePercentagePoints: +((x.probability - Number(x.marketProbabilityNoVig))).toFixed(1),
-      qualifies: x.probability > Number(x.marketProbabilityNoVig)
-    }));
-    const positiveEdgeCount = ranked.filter(x => x.probability > Number(x.marketProbabilityNoVig)).length;
+    const ranked = candidates.sort((a, b) => {
+      const aHasMarket = Number.isFinite(Number(a.marketProbabilityNoVig));
+      const bHasMarket = Number.isFinite(Number(b.marketProbabilityNoVig));
+      if (aHasMarket && bHasMarket) {
+        const edge = (b.probability - Number(b.marketProbabilityNoVig)) -
+          (a.probability - Number(a.marketProbabilityNoVig));
+        if (edge !== 0) return edge;
+      } else if (aHasMarket !== bHasMarket) {
+        return aHasMarket ? -1 : 1;
+      }
+      return b.probability - a.probability;
+    });
+    const top = ranked.slice(0, 3).map(x => {
+      const hasMarket = Number.isFinite(Number(x.marketProbabilityNoVig));
+      const edge = hasMarket ? x.probability - Number(x.marketProbabilityNoVig) : null;
+      return {
+        ...x,
+        modelEdgePercentagePoints: edge === null ? null : +edge.toFixed(1),
+        qualifies: edge !== null && edge > 0,
+        comparisonAvailable: hasMarket
+      };
+    });
+    const positiveEdgeCount = ranked.filter(x =>
+      Number.isFinite(Number(x.marketProbabilityNoVig)) &&
+      x.probability > Number(x.marketProbabilityNoVig)
+    ).length;
     return res.json({
       sport, date, league: sport === "soccer" ? requestedLeague : null,
       picks: top,
       candidatesEvaluated: candidates.length, rankedCount: ranked.length,
-      positiveEdgeCount, skippedCount: skipped.length,
+      positiveEdgeCount, comparisonUnavailableCount: ranked.filter(x => !Number.isFinite(Number(x.marketProbabilityNoVig))).length,
+      skippedCount: skipped.length,
       status: positiveEdgeCount ? "EXPERIMENTAL" : "NO_BET",
       message: "Ranking experimental: modelos pendientes de calibración y backtesting. No representa +EV validado."
     });
