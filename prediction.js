@@ -76,7 +76,12 @@ const FOOTBALL_DATA_COMPETITIONS = {
 const footballDataCache = new Map();
 
 function normalizeClub(name = "") {
-  return String(name).toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/\\b(fc|cf|afc|sc|club|football club)\\b/g, "").replace(/[^a-z0-9]/g, "");
+  return String(name)
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\b(football club|fc|cf|afc|sc|club)\b/g, "")
+    .replace(/[^a-z0-9]/g, "");
 }
 function matchSoccerTeam(table, name) {
   const target = normalizeClub(name);
