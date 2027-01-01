@@ -114,11 +114,12 @@ button:hover{border-color:#4ce99a;transform:translateY(-1px)}
  <button class="nav-link" data-view="performance">▥ <span>Rendimiento</span></button>
  <button class="nav-link" data-view="history">◷ <span>Historial</span></button>
 </nav>
+<section class="dashboard-summary"><div class="section-label" id="dashboardStatsTitle">RESUMEN NBA</div>
 <section class="dashboard-stats" id="dashboardStats">
  <article class="stat-card"><span>ACIERTOS</span><strong id="statWinRate">—</strong><small>Resultados liquidados</small></article>
  <article class="stat-card"><span>ROI</span><strong id="statRoi">—</strong><small>Cuotas disponibles</small></article>
  <article class="stat-card"><span>BENEFICIO</span><strong id="statUnits">—</strong><small>Unidades netas</small></article>
-</section>
+</section></section>
 <section class="sport-section"><div class="section-label">DEPORTES</div>
 <div class="tabs">
 <button class="tab active" data-sport="nba">NBA</button>
@@ -174,7 +175,7 @@ document.querySelectorAll(".tab").forEach(btn=>btn.addEventListener("click",()=>
  document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
  btn.classList.add("active");sport=btn.dataset.sport;games=[];selectedIndex=-1;
  document.getElementById("results").innerHTML="";document.getElementById("analysis").innerHTML="";
- updateMarkets();document.getElementById("message").textContent="Deporte seleccionado. Pulsa CARGAR PARTIDOS.";
+ updateMarkets();refreshDashboardStats(sport);document.getElementById("message").textContent="Deporte seleccionado. Pulsa CARGAR PARTIDOS.";
 }));
 function teamData(g){
  const home=g.homeTeam||g.teams?.home||g.home||{};
@@ -405,10 +406,11 @@ async function loadPerformance(){
 }
 document.getElementById("performanceBtn").addEventListener("click",loadPerformance);
 
-async function refreshDashboardStats(){
+async function refreshDashboardStats(selectedSport=sport){
  try{
-  const r=await fetch("/api/picks/performance");
-  if(!r.ok)return;
+  document.getElementById("dashboardStatsTitle").textContent="RESUMEN "+selectedSport.toUpperCase();
+  const r=await fetch("/api/picks/performance?sport="+encodeURIComponent(selectedSport));
+  if(!r.ok)throw new Error("No se pudo cargar el resumen");
   const d=await r.json(),o=d.overall||{};
   const rate=o.winRate===null||o.winRate===undefined?"—":o.winRate+"%";
   const roi=o.roi===null||o.roi===undefined?"—":(o.roi>0?"+":"")+o.roi+"%";
@@ -416,9 +418,13 @@ async function refreshDashboardStats(){
   document.getElementById("statWinRate").textContent=rate;
   document.getElementById("statRoi").textContent=roi;
   document.getElementById("statUnits").textContent=units;
- }catch(_){}
+ }catch(_){
+  document.getElementById("statWinRate").textContent="—";
+  document.getElementById("statRoi").textContent="—";
+  document.getElementById("statUnits").textContent="—";
+ }
 }
-refreshDashboardStats();
+refreshDashboardStats("nba");
 document.querySelectorAll(".nav-link").forEach(btn=>btn.addEventListener("click",()=>{
  document.querySelectorAll(".nav-link").forEach(x=>x.classList.remove("active"));
  btn.classList.add("active");
