@@ -405,10 +405,9 @@ app.get("/api/picks/performance", async (req, res) => {
     if (sport && SPORTS[sport]) filters.push("sport=eq." + encodeURIComponent(sport));
     const picks = await supabaseRequest("picks?" + filters.join("&"), { method: "GET" });
     const groups = new Map();
-    for (const p of (Array.isArray(picks) ? picks : [])) {
-      const key = String(p.sport || "unknown") + "|" + String(p.market || "unknown");
-      if (!groups.has(key)) groups.set(key, { sport:p.sport, market:p.market, total:0, won:0, lost:0, push:0, pending:0, oddsCount:0, netUnits:0, stakedUnits:0 });
-      const g = groups.get(key);
+    const sports = new Map();
+    const overall = { total:0, won:0, lost:0, push:0, pending:0, oddsCount:0, netUnits:0, stakedUnits:0 };
+    const add = (g,p) => {
       g.total++;
       if (p.result === "won") g.won++;
       else if (p.result === "lost") g.lost++;
@@ -416,24 +415,35 @@ app.get("/api/picks/performance", async (req, res) => {
       else g.pending++;
       const odds = Number(String(p.american_odds ?? "").replace("+", ""));
       if (["won","lost","push"].includes(p.result) && Number.isFinite(odds) && odds !== 0) {
-        g.oddsCount++;
-        g.stakedUnits++;
+        g.oddsCount++; g.stakedUnits++;
         if (p.result === "won") g.netUnits += odds > 0 ? odds / 100 : 100 / Math.abs(odds);
         else if (p.result === "lost") g.netUnits -= 1;
       }
+    };
+    for (const p of (Array.isArray(picks) ? picks : [])) {
+      const sportName = String(p.sport || "unknown");
+      const marketName = String(p.market || "unknown");
+      const key = sportName + "|" + marketName;
+      if (!groups.has(key)) groups.set(key, { sport:sportName, market:marketName, total:0, won:0, lost:0, push:0, pending:0, oddsCount:0, netUnits:0, stakedUnits:0 });
+      if (!sports.has(sportName)) sports.set(sportName, { sport:sportName, total:0, won:0, lost:0, push:0, pending:0, oddsCount:0, netUnits:0, stakedUnits:0 });
+      add(groups.get(key),p); add(sports.get(sportName),p); add(overall,p);
     }
-    const summary = [...groups.values()].map(g => ({
+    const finish = g => ({
       ...g,
       winRate: g.won + g.lost ? +(100 * g.won / (g.won + g.lost)).toFixed(1) : null,
       netUnits: +g.netUnits.toFixed(2),
       roi: g.stakedUnits ? +(100 * g.netUnits / g.stakedUnits).toFixed(1) : null
-    })).sort((a,b) => (b.roi ?? -999) - (a.roi ?? -999));
+    });
+    const summary = [...groups.values()].map(finish).sort((a,b) => (b.roi ?? -999) - (a.roi ?? -999));
+    const sportSummary = [...sports.values()].map(finish).sort((a,b) => (b.roi ?? -999) - (a.roi ?? -999));
     return res.json({
       sport: sport || "all",
+      overall: finish(overall),
       totalPicks: Array.isArray(picks) ? picks.length : 0,
-      settled: summary.reduce((n,g) => n + g.won + g.lost + g.push, 0),
+      settled: overall.won + overall.lost + overall.push,
+      sports: sportSummary,
       groups: summary,
-      note: "ROI calculado con 1 unidad apostada por pick y solo cuotas americanas disponibles. Es rendimiento histórico descriptivo, no una garantía ni validación predictiva."
+      note: "ROI calculado con 1 unidad apostada por pick y solo cuotas americanas disponibles. Los picks sin cuota se excluyen del ROI. Es rendimiento histórico descriptivo, no una garantía ni validación predictiva."
     });
   } catch (error) {
     return res.status(error.status || 502).json({ error:"No se pudo calcular el rendimiento.", details:error.message });
