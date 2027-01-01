@@ -282,24 +282,21 @@ async function selectGame(index){
  analysis.scrollIntoView({behavior:"smooth",block:"nearest"});
  try{
   const results=await Promise.all(selectedMarkets.map(async market=>{
-   const response=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sport,game:g,market,league:sport==="soccer"?leagueInput.value:null})});
+   const response=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({gameToken:g.gameToken,market})});
    const result=await response.json();
    if(!response.ok)throw new Error((result.message||result.error||("HTTP "+response.status))+(result.details?" · Detalle: "+result.details:""));
    return {market,result};
   }));
-  const gameId=String(g.id||g.eventId||g.uid||((t.away.name||"away")+"-"+(t.home.name||"home")+"-"+(g.date?.start||g.date||g.startTime||dateInput.value)));
-  const picksToSave=results.filter(({result})=>result.status==="EXPERIMENTAL"&&result.pick).map(({market,result})=>({
-   sport,league:sport==="soccer"?leagueInput.value:null,game_id:gameId,
-   game_date:g.date?.start||g.date||g.startTime||dateInput.value,
-   home_team:t.home.name||"Local",away_team:t.away.name||"Visitante",
-   market,pick:result.pick,probability:result.probability,
-   american_odds:result.americanOdds||null,projection:result.projection||null,source:result.source||null
-  }));
-  if(picksToSave.length){
-   fetch("/api/picks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({picks:picksToSave})})
-    .then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.details||d.error);return d;})
-    .then(d=>{document.getElementById("message").textContent=d.saved+" picks guardados en el historial.";})
-    .catch(e=>{document.getElementById("message").textContent="Pronósticos generados, pero no se pudieron guardar: "+e.message;});
+  const saveTokens=results.map(({result})=>result.saveToken).filter(Boolean);
+  if(saveTokens.length){
+   const saved=await Promise.all(saveTokens.map(async saveToken=>{
+    const response=await fetch("/api/picks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({saveToken})});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.details||data.error||"No se pudo guardar");
+    return data.saved||0;
+   }));
+   const count=saved.reduce((sum,n)=>sum+n,0);
+   document.getElementById("message").textContent=count+" picks guardados en el historial.";
   }
   const cards=results.map(({market,result})=>{
    const isPick=result.status==="EXPERIMENTAL"&&result.pick;
@@ -362,13 +359,16 @@ async function loadHistory(){
  const root=document.getElementById("history");
  root.innerHTML='<section class="analysis"><h2>Historial de picks</h2><p class="explain">Cargando...</p></section>';
  try{
-  if(sport==="nba"||sport==="soccer"){
-   const settleResponse=await fetch("/api/picks/settle",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sport,date:dateInput.value})});
-   if(!settleResponse.ok){const settleError=await settleResponse.json().catch(()=>({}));throw new Error(settleError.details||settleError.error||"No se pudieron verificar los resultados.");}
-  }
-  const response=await fetch("/api/picks?date="+encodeURIComponent(dateInput.value)+"&sport="+encodeURIComponent(sport));
-  const data=await response.json();
+  let response=await fetch("/api/picks?date="+encodeURIComponent(dateInput.value)+"&sport="+encodeURIComponent(sport));
+  let data=await response.json();
   if(!response.ok)throw new Error(data.details||data.error||"Error cargando historial");
+  if((sport==="nba"||sport==="soccer")&&data.settleToken){
+   const settleResponse=await fetch("/api/picks/settle",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({settleToken:data.settleToken})});
+   if(!settleResponse.ok){const settleError=await settleResponse.json().catch(()=>({}));throw new Error(settleError.details||settleError.error||"No se pudieron verificar los resultados.");}
+   response=await fetch("/api/picks?date="+encodeURIComponent(dateInput.value)+"&sport="+encodeURIComponent(sport));
+   data=await response.json();
+   if(!response.ok)throw new Error(data.details||data.error||"Error actualizando historial");
+  }
   const picks=data.picks||[];
   if(!picks.length){root.innerHTML='<section class="analysis"><h2>Historial · '+dateInput.value+'</h2><p class="explain">No hay picks guardados para esta fecha.</p></section>';return;}
   root.innerHTML='<section class="analysis"><h2>Historial · '+dateInput.value+'</h2><p class="explain">'+picks.length+' selecciones registradas. Los resultados se actualizan automáticamente cuando el proveedor confirma el marcador final.</p>'+picks.map(p=>{
