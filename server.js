@@ -174,15 +174,27 @@ app.post("/api/analyze", async (req, res) => {
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-app.get("/api/diagnostics/supabase", (req, res) => {
+app.get("/api/diagnostics/supabase", async (req, res) => {
   let projectHost = null;
   try { projectHost = SUPABASE_URL ? new URL(SUPABASE_URL).host : null; } catch {}
-  return res.json({
+  const result = {
     supabaseUrlConfigured: Boolean(SUPABASE_URL),
     serviceRoleKeyConfigured: Boolean(SUPABASE_SERVICE_ROLE_KEY),
     projectHost,
     tableCheck: "not_checked"
-  });
+  };
+  if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
+    try {
+      const rows = await supabaseRequest("picks?select=id&limit=1", { method: "GET" });
+      result.tableCheck = "ok";
+      result.rowsReturned = Array.isArray(rows) ? rows.length : null;
+    } catch (error) {
+      result.tableCheck = "error";
+      result.tableError = error.message;
+      result.tableHttpStatus = error.status || null;
+    }
+  }
+  return res.json(result);
 });
 
 async function supabaseRequest(pathname, options = {}) {
