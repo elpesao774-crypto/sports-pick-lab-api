@@ -297,37 +297,63 @@ function analyzeNba(game, market) {
     const projectedAway = awayExpected * paceFactor;
     const margin = projectedHome - projectedAway + 2.0;
     const total = projectedHome + projectedAway;
-    // Transparent, preliminary rating model. Not calibrated or back-tested; never labels a wager +EV.
     const homeWin = sigmoid(margin / 7.2);
     const marketData = game.odds?.data || game.odds || game.bettingOdds || {};
-    const ml = marketData.moneyline || {};
-    const homeOdds = Number(ml.home), awayOdds = Number(ml.away);
+    const findMarket = keys => {
+      const queue = [marketData];
+      const seen = new Set();
+      while (queue.length) {
+        const value = queue.shift();
+        if (!value || typeof value !== "object" || seen.has(value)) continue;
+        seen.add(value);
+        for (const key of keys) if (value[key] && typeof value[key] === "object") return value[key];
+        for (const child of Object.values(value)) if (child && typeof child === "object") queue.push(child);
+      }
+      return {};
+    };
+    const ml = findMarket(["moneyline","moneyLine","h2h","money_line"]);
+    const spreadMarket = findMarket(["spread","spreads","pointSpread","handicap"]);
+    const totalMarket = findMarket(["overUnder","over_under","total","totals"]);
+    const numberOrNull = value => {
+      if (value === undefined || value === null || value === "") return null;
+      const n = Number(String(value).replace("+",""));
+      return Number.isFinite(n) && n !== 0 ? n : null;
+    };
+    const homeOdds = numberOrNull(ml.home ?? ml.homeOdds ?? ml.host);
+    const awayOdds = numberOrNull(ml.away ?? ml.awayOdds ?? ml.visitor);
     const pHomeMarket = americanProbability(homeOdds), pAwayMarket = americanProbability(awayOdds);
-    let pick = null, probability = null, odds = null, note = "";
+    let pick = null, probability = null, odds = null, note = "", line = null;
     if (market === "Moneyline") {
       pick = homeWin >= 0.5 ? homeName : awayName;
       probability = Math.max(homeWin, 1 - homeWin);
       odds = homeWin >= 0.5 ? homeOdds : awayOdds;
-      note = "Estimación preliminar basada en ratings ofensivos/defensivos y ritmo de BasketballStats. No está calibrada ni validada históricamente.";
-      if (!Number.isFinite(odds)) return { status: "NO_BET", message: "Hay estadísticas de ambos equipos, pero faltan cuotas Moneyline válidas.", source: "BasketballStats.net" };
+      note = "Estimación preliminar independiente basada en ratings ofensivos/defensivos y ritmo de BasketballStats. La cuota se muestra solo si el proveedor la entrega; el modelo no la inventa.";
+    } else if (market === "Spread") {
+      line = Number(spreadMarket.line ?? spreadMarket.homeLine ?? spreadMarket.handicap ?? spreadMarket.points);
+      if (!Number.isFinite(line)) return { status: "NO_BET", message: "La proyección NBA está disponible, pero el proveedor no entregó una línea de Spread reconocible. No se inventa el hándicap.", projection: { home: +projectedHome.toFixed(1), away: +projectedAway.toFixed(1), total: +total.toFixed(1), marginHome: +margin.toFixed(1) }, source: "BasketballStats.net", diagnostic: { oddsKeys: Object.keys(marketData), spreadKeys: Object.keys(spreadMarket) } };
+      const homeCover = sigmoid((margin + line) / 11.5);
+      const homeSide = homeCover >= 0.5;
+      pick = (homeSide ? homeName : awayName) + " " + (homeSide ? (line > 0 ? "+" : "") + line : (line > 0 ? "-" : "+") + Math.abs(line));
+      probability = homeSide ? homeCover : 1 - homeCover;
+      odds = numberOrNull(homeSide ? (spreadMarket.home ?? spreadMarket.homeOdds) : (spreadMarket.away ?? spreadMarket.awayOdds));
+      note = "Estimación preliminar de cobertura basada en margen proyectado y línea recibida. No está calibrada ni validada históricamente.";
     } else if (market === "Over / Under Points") {
-      const totalOdds = marketData.overUnder || marketData.total || {};
-      const line = Number(totalOdds.total);
-      if (!Number.isFinite(line)) return { status: "NO_BET", message: "No hay línea total válida para contrastar con la proyección.", projection: { home: +projectedHome.toFixed(1), away: +projectedAway.toFixed(1), total: +total.toFixed(1) }, source: "BasketballStats.net" };
+      line = Number(totalMarket.total ?? totalMarket.line ?? totalMarket.points);
+      if (!Number.isFinite(line)) return { status: "NO_BET", message: "La proyección de puntos está disponible, pero el proveedor no entregó una línea Over/Under reconocible. No se inventa la línea.", projection: { home: +projectedHome.toFixed(1), away: +projectedAway.toFixed(1), total: +total.toFixed(1) }, source: "BasketballStats.net", diagnostic: { oddsKeys: Object.keys(marketData), totalKeys: Object.keys(totalMarket) } };
       pick = total >= line ? "OVER " + line : "UNDER " + line;
       const gap = Math.abs(total - line);
       probability = 0.5 + Math.min(0.12, gap * 0.012);
-      odds = Number(total >= line ? totalOdds.over : totalOdds.under);
+      odds = numberOrNull(total >= line ? (totalMarket.over ?? totalMarket.overOdds) : (totalMarket.under ?? totalMarket.underOdds));
       note = "Total proyectado a partir de ratings y ritmo. Probabilidad orientativa, no calibrada; no se declara +EV.";
     } else {
-      return { status: "NO_BET", message: "El modelo NBA actual solo estima Moneyline y total de puntos. Este mercado todavía no está modelado.", source: "BasketballStats.net" };
+      return { status: "NO_BET", message: "Mercado NBA no implementado.", source: "BasketballStats.net" };
     }
     const fairMarket = pHomeMarket !== null && pAwayMarket !== null ? pHomeMarket / (pHomeMarket + pAwayMarket) : null;
     return {
       status: "EXPERIMENTAL",
       pick,
       probability: +((probability || 0) * 100).toFixed(1),
-      americanOdds: Number.isFinite(odds) ? (odds > 0 ? "+" : "") + odds : null,
+      americanOdds: odds === null ? null : (odds > 0 ? "+" : "") + odds,
       projection: { home: +projectedHome.toFixed(1), away: +projectedAway.toFixed(1), total: +total.toFixed(1), marginHome: +margin.toFixed(1) },
       marketProbabilityNoVig: fairMarket === null ? null : +(fairMarket * 100).toFixed(1),
       expectedValue: null,
@@ -338,7 +364,6 @@ function analyzeNba(game, market) {
     };
   });
 }
-
 export async function analyzeGame({ sport, game, market, league }) {
   if (!game || !market) return { status: "NO_BET", message: "Faltan datos del partido o mercado." };
   if (sport === "nba") return analyzeNba(game, market);
