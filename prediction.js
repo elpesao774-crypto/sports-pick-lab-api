@@ -217,13 +217,16 @@ async function analyzeSoccer(game, market, league) {
   } else if(market==="Both Teams To Score"){
     pick=probs.btts>=0.5?"Sí":"No";probability=probs.btts>=0.5?probs.btts:1-probs.btts;
   } else if(market==="Over / Under Goals"){
-    const total=odds.overUnder||odds.total||{};
-    const line=Number(total.total);
-    if(!Number.isFinite(line)) return {status:"NO_BET",message:"Hay estadísticas de los equipos, pero faltan una línea Over/Under válida del proveedor de cuotas.",projection:{home:+lambdaHome.toFixed(2),away:+lambdaAway.toFixed(2),total:+(lambdaHome+lambdaAway).toFixed(2)},source:"Football-Data.org",league};
-    const overProb=line<=1.5?probs.over15:line<=2.5?probs.over25:line<=3.5?probs.over35:null;
-    if(overProb===null) return {status:"NO_BET",message:"La línea "+line+" no está cubierta por el modelo.",source:"Football-Data.org",league};
+    const total=odds.overUnder||odds.over_under||odds.totals||odds.total||{};
+    const lineValue=typeof total==="number"?total:(total.total??total.line??total.points??total.handicap??odds.totalLine??odds.overUnderLine);
+    const line=Number(lineValue);
+    if(!Number.isFinite(line)) return {status:"NO_BET",message:"Hay estadísticas de los equipos, pero el proveedor no entregó una línea Over/Under reconocible (total/line/points).",projection:{home:+lambdaHome.toFixed(2),away:+lambdaAway.toFixed(2),total:+(lambdaHome+lambdaAway).toFixed(2)},source:"Football-Data.org",league,diagnostic:{availableOddsKeys:Object.keys(odds),totalMarketKeys:total&&typeof total==="object"?Object.keys(total):[]}};
+    const overProb=Math.abs(line-1.5)<0.01?probs.over15:Math.abs(line-2.5)<0.01?probs.over25:Math.abs(line-3.5)<0.01?probs.over35:null;
+    if(overProb===null) return {status:"NO_BET",message:"La línea "+line+" no está cubierta por el modelo (solo 1.5, 2.5 y 3.5).",source:"Football-Data.org",league};
     pick=overProb>=0.5?"OVER "+line:"UNDER "+line;probability=overProb>=0.5?overProb:1-overProb;
-    const chosen=overProb>=0.5?Number(total.over):Number(total.under);
+    const overValue=total.over??total.overOdds??total.overPrice;
+    const underValue=total.under??total.underOdds??total.underPrice;
+    const chosen=Number(overProb>=0.5?overValue:underValue);
     if(Number.isFinite(chosen)&&chosen!==0)americanOdds=(chosen>0?"+":"")+chosen;
   } else return {status:"NO_BET",message:"Mercado de soccer no reconocido.",source:"Football-Data.org",league};
   return {
