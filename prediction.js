@@ -280,6 +280,14 @@ async function analyzeSoccer(game, market, league) {
 
 const nflCache = { at: 0, teams: null, schedules: null };
 const NFL_CACHE_MS = 30 * 60 * 1000;
+
+export function nflSeasonForDate(date = new Date()) {
+  return date.getUTCMonth() <= 1 ? date.getUTCFullYear() - 1 : date.getUTCFullYear();
+}
+export function nflverseHomeSpreadToHandicap(value) {
+  const line = nval(value);
+  return line === null ? null : -line;
+}
 const NFL_TEAM_STATS_URL = "https://github.com/nflverse/nflverse-data/releases/download/stats_team/stats_team_week_";
 const NFL_SCHEDULES_URL = "https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv";
 
@@ -335,8 +343,7 @@ async function fetchCsv(url) {
 }
 async function getNflData() {
   if (nflCache.teams && nflCache.schedules && Date.now() - nflCache.at < NFL_CACHE_MS) return nflCache;
-  const now = new Date();
-  const season = now.getUTCMonth() <= 1 ? now.getUTCFullYear() - 1 : now.getUTCFullYear();
+  const season = nflSeasonForDate();
   const [teamRows, scheduleRows] = await Promise.all([
     fetchCsv(NFL_TEAM_STATS_URL + season + ".csv"),
     fetchCsv(NFL_SCHEDULES_URL)
@@ -412,7 +419,7 @@ function analyzeNfl(game, market) {
     const homeSpreadOdds = nflOddsValue(spread.home ?? spread.homeOdds ?? schedule?.home_spread_odds);
     const awaySpreadOdds = nflOddsValue(spread.away ?? spread.awayOdds ?? schedule?.away_spread_odds);
     const providerSpreadLine = nval(spread.line ?? spread.homeLine ?? spread.handicap);
-    const spreadLine = providerSpreadLine !== null ? providerSpreadLine : (nval(schedule?.spread_line) === null ? null : -nval(schedule.spread_line));
+    const spreadLine = providerSpreadLine !== null ? providerSpreadLine : nflverseHomeSpreadToHandicap(schedule?.spread_line);
     const totalLine = nval(totals.total ?? totals.line ?? totals.points ?? schedule?.total_line);
     const american = n => n === null ? null : (n > 0 ? "+" : "") + n;
     const sigmoidNfl = x => 1 / (1 + Math.exp(-x));
