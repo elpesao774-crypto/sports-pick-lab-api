@@ -216,6 +216,26 @@ async function analyzeSoccer(game, market, league) {
     const best=options.reduce((a,b)=>b.p>a.p?b:a);pick=best.name;probability=best.p;
   } else if(market==="Both Teams To Score"){
     pick=probs.btts>=0.5?"Sí":"No";probability=probs.btts>=0.5?probs.btts:1-probs.btts;
+  } else if(market==="Spread (Asian Handicap)") {
+    const spread=odds.spread||odds.handicap||{};
+    const line=Number(spread.line??spread.homeLine??spread.handicap);
+    if(!Number.isFinite(line)) return {status:"NO_BET",message:"No se recibió una línea Asian Handicap válida del proveedor. No se genera pronóstico.",source:"Football-Data.org",league};
+    let cover=0, push=0;
+    for(let h=0;h<10;h++) for(let a=0;a<10;a++) {
+      const diff=h-a+line;
+      const prob=poisson(lambdaHome,h)*poisson(lambdaAway,a);
+      if(diff>0) cover+=prob; else if(Math.abs(diff)<1e-9) push+=prob;
+    }
+    const homePrice=Number(spread.home??spread.homeOdds),awayPrice=Number(spread.away??spread.awayOdds);
+    const homeProb=cover/(1-push);
+    const chooseHome=homeProb>=0.5;
+    pick=(chooseHome?homeName:awayName)+" "+(chooseHome?(line>0?"+"+line:line):((line>0?"-":"+")+Math.abs(line)));
+    probability=chooseHome?homeProb:1-homeProb;
+    const price=chooseHome?homePrice:awayPrice;
+    if(Number.isFinite(price)&&price!==0) americanOdds=(price>0?"+":"")+price;
+  } else if(market==="Corners Over / Under") {
+    const corner=odds.corners||odds.cornerKicks||odds.corner_kicks||{};
+    return {status:"NO_BET",message:"El proveedor estadístico gratuito conectado no ofrece estadísticas históricas de córners por equipo. El mercado está disponible, pero no se inventa una probabilidad. Necesitamos una fuente gratuita autorizada de córners antes de generar picks.",source:"Football-Data.org",league,diagnostic:{cornerOddsAvailable:Object.keys(corner).length>0}};
   } else if(market==="Over / Under Goals"){
     const total=odds.overUnder||odds.over_under||odds.totals||odds.total||{};
     const lineValue=typeof total==="number"?total:(total.total??total.line??total.points??total.handicap??odds.totalLine??odds.overUnderLine);
