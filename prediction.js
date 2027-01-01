@@ -525,7 +525,7 @@ function analyzeNba(game, market) {
       probability: +((probability || 0) * 100).toFixed(1),
       americanOdds: odds === null ? null : (odds > 0 ? "+" : "") + odds,
       projection: { home: +projectedHome.toFixed(1), away: +projectedAway.toFixed(1), total: +total.toFixed(1), marginHome: +margin.toFixed(1) },
-      marketProbabilityNoVig: fairMarket === null ? null : +(fairMarket * 100).toFixed(1),
+      marketProbabilityNoVig: fairMarket === null ? null : +((pick === homeName ? fairMarket : 1 - fairMarket) * 100).toFixed(1),
       expectedValue: null,
       recommendation: "NO DECLARAR +EV: modelo experimental pendiente de backtesting",
       note,
