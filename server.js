@@ -260,25 +260,35 @@ app.post("/api/picks/settle", async (req, res) => {
   try {
     const date = String(req.body?.date || "");
     const sport = String(req.body?.sport || "nba");
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: "Fecha inválida." });
-    if (sport !== "nba") return res.status(400).json({ error: "La liquidación automática está habilitada inicialmente solo para NBA." });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: "Fecha inválida." });
+    if (!["nba", "soccer"].includes(sport)) return res.status(400).json({ error: "La liquidación automática está disponible para NBA y Soccer." });
     if (!API_KEY) return res.status(503).json({ error: "Falta REALTIME_SPORTS_API_KEY." });
 
-    const pending = await supabaseRequest("picks?select=id,game_id,game_date,home_team,away_team,market,pick,result&sport=eq.nba&result=eq.pending&game_date=gte." + encodeURIComponent(date + "T00:00:00") + "&game_date=lte." + encodeURIComponent(date + "T23:59:59.999"), { method: "GET" });
-    if (!pending.length) return res.json({ checked: 0, settled: 0, message: "No hay picks NBA pendientes para esta fecha." });
+    const startDate = encodeURIComponent(date + "T00:00:00");
+    const endDate = encodeURIComponent(date + "T23:59:59.999");
+    const pending = await supabaseRequest("picks?select=id,sport,league,game_id,game_date,home_team,away_team,market,pick,result&sport=eq." + sport + "&result=eq.pending&game_date=gte." + startDate + "&game_date=lte." + endDate, { method: "GET" });
+    if (!pending.length) return res.json({ checked: 0, settled: 0, message: "No hay picks pendientes para esta fecha." });
 
-    const config = SPORTS.nba;
-    const params = new URLSearchParams({ date, limit: "100", includeOdds: "false" });
-    const response = await fetch("https://www.realtimesportsapi.com/api/v1/sports/" + config.sport + "/leagues/" + config.league + "/events?" + params, {
-      headers: { Authorization: "Bearer " + API_KEY }, signal: AbortSignal.timeout(20000)
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok || payload.success === false) return res.status(502).json({ error: "No se pudieron consultar los resultados NBA del proveedor." });
+    const leagueCodes = sport === "soccer"
+      ? [...new Set(pending.map(p => SOCCER_LEAGUES[p.league] ? p.league : "eng.1"))]
+      : ["nba"];
+    const gamesByLeague = new Map();
+    for (const league of leagueCodes) {
+      const config = { ...SPORTS[sport], ...(sport === "soccer" ? { league } : {}) };
+      const params = new URLSearchParams({ date, limit: "100", includeOdds: "false" });
+      const response = await fetch("https://www.realtimesportsapi.com/api/v1/sports/" + config.sport + "/leagues/" + config.league + "/events?" + params, {
+        headers: { Authorization: "Bearer " + API_KEY }, signal: AbortSignal.timeout(20000)
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.success === false) continue;
+      gamesByLeague.set(league, Array.isArray(payload.data) ? payload.data : []);
+    }
 
-    const games = Array.isArray(payload.data) ? payload.data : [];
     let settled = 0;
     const updates = [];
     for (const pick of pending) {
+      const league = sport === "soccer" ? (SOCCER_LEAGUES[pick.league] ? pick.league : "eng.1") : "nba";
+      const games = gamesByLeague.get(league) || [];
       const game = games.find(g => String(g.id || g.eventId || g.uid || "") === String(pick.game_id));
       if (!game) continue;
       const statusText = String(game.status?.detail || game.status?.description || game.status?.state || "").toLowerCase();
@@ -291,38 +301,80 @@ app.post("/api/picks/settle", async (req, res) => {
       const total = homeScore + awayScore;
       const selection = String(pick.pick || "").trim();
       let result = null;
-      if (pick.market === "Moneyline") {
-        const winner = margin > 0 ? pick.home_team : margin < 0 ? pick.away_team : "Empate";
-        result = selection.toLowerCase() === String(winner).toLowerCase() ? "won" : "lost";
-      } else if (pick.market === "Spread") {
-        const m = selection.match(/^(.+?)\\s+([+-]\\d+(?:\\.\\d+)?)$/);
-        if (m) {
-          const team = m[1].trim().toLowerCase();
-          const line = Number(m[2]);
-          const teamIsHome = team === String(pick.home_team).toLowerCase();
-          const teamIsAway = team === String(pick.away_team).toLowerCase();
-          if (teamIsHome || teamIsAway) {
-            const adjusted = (teamIsHome ? margin : -margin) + line;
-            result = adjusted > 0 ? "won" : adjusted < 0 ? "lost" : "push";
+      if (sport === "nba") {
+        if (pick.market === "Moneyline") {
+          const winner = margin > 0 ? pick.home_team : margin < 0 ? pick.away_team : "Empate";
+          result = selection.toLowerCase() === String(winner).toLowerCase() ? "won" : "lost";
+        } else if (pick.market === "Spread") {
+          const m = selection.match(/^(.+?)\s+([+-]\d+(?:\.\d+)?)$/);
+          if (m) {
+            const team = m[1].trim().toLowerCase(), line = Number(m[2]);
+            const isHome = team === String(pick.home_team).toLowerCase();
+            const isAway = team === String(pick.away_team).toLowerCase();
+            if (isHome || isAway) {
+              const adjusted = (isHome ? margin : -margin) + line;
+              result = adjusted > 0 ? "won" : adjusted < 0 ? "lost" : "push";
+            }
+          }
+        } else if (pick.market === "Over / Under Points") {
+          const m = selection.match(/^(over|under)\s+(\d+(?:\.\d+)?)$/i);
+          if (m) {
+            const line = Number(m[2]);
+            result = total > line ? (m[1].toLowerCase() === "over" ? "won" : "lost")
+              : total < line ? (m[1].toLowerCase() === "under" ? "won" : "lost") : "push";
           }
         }
-      } else if (pick.market === "Over / Under Points") {
-        const m = selection.match(/^(over|under)\\s+(\\d+(?:\\.\\d+)?)$/i);
-        if (m) {
-          const line = Number(m[2]);
-          result = total > line ? (m[1].toLowerCase() === "over" ? "won" : "lost")
-            : total < line ? (m[1].toLowerCase() === "under" ? "won" : "lost") : "push";
+      } else {
+        const homeName = String(pick.home_team || game.homeTeam?.name || "").toLowerCase();
+        const awayName = String(pick.away_team || game.awayTeam?.name || "").toLowerCase();
+        const homeWon = homeScore > awayScore, awayWon = awayScore > homeScore, draw = homeScore === awayScore;
+        if (pick.market === "1X2") {
+          result = selection.toLowerCase() === homeName ? (homeWon ? "won" : "lost")
+            : selection.toLowerCase() === awayName ? (awayWon ? "won" : "lost")
+            : selection.toLowerCase() === "empate" || selection.toLowerCase() === "draw" ? (draw ? "won" : "lost") : null;
+        } else if (pick.market === "Double Chance") {
+          const key = selection.toUpperCase().replace(/\s/g, "");
+          if (["1X", "12", "X2"].includes(key)) {
+            const hit = key === "1X" ? (homeWon || draw) : key === "12" ? (homeWon || awayWon) : (awayWon || draw);
+            result = hit ? "won" : "lost";
+          }
+        } else if (pick.market === "Both Teams To Score") {
+          const m = selection.match(/^(sí|si|yes|no)$/i);
+          if (m) {
+            const scoredBoth = homeScore > 0 && awayScore > 0;
+            const wantsYes = /^(sí|si|yes)$/i.test(m[1]);
+            result = scoredBoth === wantsYes ? "won" : "lost";
+          }
+        } else if (pick.market === "Over / Under Goals") {
+          const m = selection.match(/^(over|under)\s+(\d+(?:\.\d+)?)$/i);
+          if (m) {
+            const line = Number(m[2]);
+            result = total > line ? (m[1].toLowerCase() === "over" ? "won" : "lost")
+              : total < line ? (m[1].toLowerCase() === "under" ? "won" : "lost") : "push";
+          }
+        } else if (pick.market === "Spread (Asian Handicap)") {
+          const m = selection.match(/^(.+?)\s+([+-]\d+(?:\.\d+)?)$/);
+          if (m) {
+            const team = m[1].trim().toLowerCase(), line = Number(m[2]);
+            const isHome = team === homeName, isAway = team === awayName;
+            if (isHome || isAway) {
+              const adjusted = (isHome ? margin : -margin) + line;
+              result = adjusted > 0 ? "won" : adjusted < 0 ? "lost" : "push";
+            }
+          }
         }
       }
+      // Corners are intentionally not settled: the connected free data source
+      // does not provide a verified final corner count.
       if (result) {
         await supabaseRequest("picks?id=eq." + encodeURIComponent(pick.id), {
           method: "PATCH", body: JSON.stringify({ result, settled_at: new Date().toISOString() }), prefer: "return=minimal"
         });
         settled++;
-        updates.push({ id: pick.id, market: pick.market, result });
+        updates.push({ id: pick.id, sport, league, market: pick.market, result });
       }
     }
-    return res.json({ checked: pending.length, settled, updates, message: "Solo se liquidan mercados NBA reconocidos con partido final y marcador válido." });
+    return res.json({ checked: pending.length, settled, updates, message: "Solo se liquidan picks con partido final, marcador válido y mercado reconocido. Córners quedan pendientes por falta de resultado verificable." });
   } catch (error) {
     return res.status(error.status || 502).json({ error: "No se pudieron actualizar los resultados.", details: error.message });
   }
