@@ -4,6 +4,7 @@ import cors from "cors";
 import path from "path";
 import { fileURLToPath } from "url";
 import { analyzeGame } from "./prediction.js";
+import { createHmac, timingSafeEqual } from "crypto";
 
 const app = express();
 app.use(cors());
@@ -16,6 +17,28 @@ app.use(express.static(path.join(__dirname, "public")));
 
 const PORT = process.env.PORT || 3000;
 const API_KEY = process.env.REALTIME_SPORTS_API_KEY;
+const PICKS_API_SECRET = process.env.PICKS_API_SECRET;
+
+function signToken(payload) {
+  if (!PICKS_API_SECRET || PICKS_API_SECRET.length < 32) throw new Error("PICKS_API_SECRET debe configurarse en Render con al menos 32 caracteres.");
+  const body = Buffer.from(JSON.stringify({ ...payload, exp: Date.now() + 10 * 60 * 1000 })).toString("base64url");
+  const signature = createHmac("sha256", PICKS_API_SECRET).update(body).digest("base64url");
+  return body + "." + signature;
+}
+function verifyToken(token, expectedType) {
+  if (!PICKS_API_SECRET || typeof token !== "string") return null;
+  const [body, signature, extra] = token.split(".");
+  if (!body || !signature || extra) return null;
+  const expected = createHmac("sha256", PICKS_API_SECRET).update(body).digest();
+  let actual;
+  try { actual = Buffer.from(signature, "base64url"); } catch { return null; }
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    if (payload.exp < Date.now() || payload.type !== expectedType) return null;
+    return payload;
+  } catch { return null; }
+}
 
 const SPORTS = {
   nba: { sport: "basketball", league: "nba" },
@@ -112,8 +135,11 @@ app.get("/api/games", async (req, res) => {
           : `https://www.realtimesportsapi.com${value}`;
       };
 
+      const gameId = String(game.id || game.eventId || game.uid || "");
+      const gameToken = signToken({ type: "game", sport, league: config.league, game });
       return {
         ...game,
+        gameToken,
         teams: {
           home: {
             name: home.name || "Local",
@@ -157,16 +183,22 @@ app.get("/api/games", async (req, res) => {
 
 app.post("/api/analyze", async (req, res) => {
   try {
-    const { sport, game, market, league } = req.body || {};
-    if (!SPORTS[sport]) return res.status(400).json({ error: "Unsupported sport." });
+    const signedGame = verifyToken(req.body?.gameToken, "game");
+    if (!signedGame) return res.status(401).json({ status: "NO_BET", error: "Token de partido inválido o vencido. Vuelve a cargar el calendario." });
+    const { sport, game, league } = signedGame;
+    const market = String(req.body?.market || "");
+    if (!SPORTS[sport] || !game || !market) return res.status(400).json({ error: "Datos de análisis inválidos." });
+    const startValue = game.date?.start || game.date || game.startTime;
+    const startMs = Date.parse(startValue);
+    if (!Number.isFinite(startMs)) return res.status(400).json({ status: "NO_BET", message: "No se puede verificar la hora de inicio del partido. No se guarda el pick." });
+    if (startMs <= Date.now()) return res.status(409).json({ status: "NO_BET", message: "El partido ya comenzó o su hora de inicio ya pasó. No se guarda el pick." });
     const result = await analyzeGame({ sport, game, market, league });
+    if (result.status === "EXPERIMENTAL" && result.pick) {
+      result.saveToken = signToken({ type: "pick", sport, league, gameId: String(game.id || game.eventId || game.uid || ""), gameDate: new Date(startMs).toISOString(), homeTeam: game.homeTeam?.name || game.teams?.home?.name || "Local", awayTeam: game.awayTeam?.name || game.teams?.visitors?.name || "Visitante", market, result });
+    }
     return res.json(result);
   } catch (error) {
-    return res.status(502).json({
-      status: "NO_BET",
-      message: "No fue posible completar el análisis estadístico.",
-      details: error.message
-    });
+    return res.status(502).json({ status: "NO_BET", message: "No fue posible completar el análisis estadístico.", details: error.message });
   }
 });
 
@@ -174,28 +206,7 @@ app.post("/api/analyze", async (req, res) => {
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-app.get("/api/diagnostics/supabase", async (req, res) => {
-  let projectHost = null;
-  try { projectHost = SUPABASE_URL ? new URL(SUPABASE_URL).host : null; } catch {}
-  const result = {
-    supabaseUrlConfigured: Boolean(SUPABASE_URL),
-    serviceRoleKeyConfigured: Boolean(SUPABASE_SERVICE_ROLE_KEY),
-    projectHost,
-    tableCheck: "not_checked"
-  };
-  if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
-    try {
-      const rows = await supabaseRequest("picks?select=id&limit=1", { method: "GET" });
-      result.tableCheck = "ok";
-      result.rowsReturned = Array.isArray(rows) ? rows.length : null;
-    } catch (error) {
-      result.tableCheck = "error";
-      result.tableError = error.message;
-      result.tableHttpStatus = error.status || null;
-    }
-  }
-  return res.json(result);
-});
+app.get("/api/diagnostics/supabase", (req, res) => res.status(404).json({ error: "Not found." }));
 
 async function supabaseRequest(pathname, options = {}) {
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
@@ -227,27 +238,20 @@ async function supabaseRequest(pathname, options = {}) {
 
 app.post("/api/picks", async (req, res) => {
   try {
-    const items = Array.isArray(req.body?.picks) ? req.body.picks : [];
-    if (!items.length) return res.json({ saved: 0 });
-    const rows = items.filter(p => p && p.pick && p.game_id && p.market).map(p => ({
-      sport: p.sport,
-      league: p.league || null,
-      game_id: String(p.game_id),
-      game_date: p.game_date || null,
-      home_team: p.home_team || null,
-      away_team: p.away_team || null,
-      market: p.market,
-      pick: p.pick,
-      probability: Number.isFinite(Number(p.probability)) ? Number(p.probability) : null,
-      american_odds: p.american_odds || null,
-      projection: p.projection || null,
-      source: p.source || null,
-      result: "pending"
-    }));
-    if (!rows.length) return res.json({ saved: 0 });
+    const signed = verifyToken(req.body?.saveToken, "pick");
+    if (!signed) return res.status(401).json({ error: "Autorización inválida o vencida. Vuelve a generar el análisis." });
+    const { sport, league, gameId, gameDate, homeTeam, awayTeam, market, result } = signed;
+    if (!SPORTS[sport] || !gameId || !market || !result?.pick) return res.status(400).json({ error: "Pick firmado inválido." });
+    if (Date.parse(gameDate) <= Date.now()) return res.status(409).json({ error: "El partido ya comenzó; no se puede guardar." });
+    const row = {
+      sport, league: league || null, game_id: gameId, game_date: gameDate,
+      home_team: homeTeam, away_team: awayTeam, market, pick: result.pick,
+      probability: Number.isFinite(Number(result.probability)) ? Number(result.probability) : null,
+      american_odds: result.americanOdds || null, projection: result.projection || null,
+      source: result.source || null, result: "pending"
+    };
     const data = await supabaseRequest("picks?on_conflict=sport,game_id,market", {
-      method: "POST",
-      body: JSON.stringify(rows),
+      method: "POST", body: JSON.stringify([row]),
       prefer: "resolution=ignore-duplicates,return=representation"
     });
     return res.json({ saved: Array.isArray(data) ? data.length : 0 });
@@ -258,8 +262,10 @@ app.post("/api/picks", async (req, res) => {
 
 app.post("/api/picks/settle", async (req, res) => {
   try {
-    const date = String(req.body?.date || "");
-    const sport = String(req.body?.sport || "nba");
+    const signed = verifyToken(req.body?.settleToken, "settle");
+    if (!signed) return res.status(401).json({ error: "Autorización inválida o vencida." });
+    const date = String(signed.date || "");
+    const sport = String(signed.sport || "nba");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: "Fecha inválida." });
     if (!["nba", "soccer"].includes(sport)) return res.status(400).json({ error: "La liquidación automática está disponible para NBA y Soccer." });
     if (!API_KEY) return res.status(503).json({ error: "Falta REALTIME_SPORTS_API_KEY." });
@@ -392,7 +398,8 @@ app.get("/api/picks", async (req, res) => {
     }
     if (req.query.sport && SPORTS[req.query.sport]) filters.push("sport=eq." + encodeURIComponent(req.query.sport));
     const data = await supabaseRequest("picks?" + filters.join("&"), { method: "GET" });
-    return res.json({ picks: Array.isArray(data) ? data : [] });
+    const settleToken = date && ["nba", "soccer"].includes(String(req.query.sport || "")) ? signToken({ type: "settle", date, sport: String(req.query.sport) }) : null;
+    return res.json({ picks: Array.isArray(data) ? data : [], settleToken });
   } catch (error) {
     return res.status(error.status || 502).json({ error: "No se pudo cargar el historial.", details: error.message });
   }
