@@ -301,12 +301,25 @@ app.get("/api/top-picks", async (req, res) => {
       const bEdge = b.marketProbabilityNoVig == null ? -999 : b.probability - Number(b.marketProbabilityNoVig);
       return bEdge - aEdge;
     });
-    const eligible = candidates.filter(x => x.marketProbabilityNoVig != null && x.probability > Number(x.marketProbabilityNoVig));
+    const ranked = candidates
+      .filter(x => x.marketProbabilityNoVig != null && Number.isFinite(Number(x.marketProbabilityNoVig)))
+      .sort((a, b) => {
+        const edgeA = a.probability - Number(a.marketProbabilityNoVig);
+        const edgeB = b.probability - Number(b.marketProbabilityNoVig);
+        return edgeB - edgeA || b.probability - a.probability;
+      });
+    const top = ranked.slice(0, 3).map(x => ({
+      ...x,
+      modelEdgePercentagePoints: +((x.probability - Number(x.marketProbabilityNoVig))).toFixed(1),
+      qualifies: x.probability > Number(x.marketProbabilityNoVig)
+    }));
+    const positiveEdgeCount = ranked.filter(x => x.probability > Number(x.marketProbabilityNoVig)).length;
     return res.json({
       sport, date, league: sport === "soccer" ? requestedLeague : null,
-      picks: eligible.slice(0, 3).map(x => ({ ...x, modelEdgePercentagePoints: +(x.probability - Number(x.marketProbabilityNoVig)).toFixed(1) })),
-      candidatesEvaluated: candidates.length, skippedCount: skipped.length,
-      status: eligible.length ? "EXPERIMENTAL" : "NO_BET",
+      picks: top,
+      candidatesEvaluated: candidates.length, rankedCount: ranked.length,
+      positiveEdgeCount, skippedCount: skipped.length,
+      status: positiveEdgeCount ? "EXPERIMENTAL" : "NO_BET",
       message: "Ranking experimental: modelos pendientes de calibración y backtesting. No representa +EV validado."
     });
   } catch (error) {
