@@ -285,8 +285,8 @@ app.get("/api/top-picks", async (req, res) => {
           for (const market of markets) {
             try {
               const result = await analyzeGame({ sport, game, market, league: league || requestedLeague });
-              if (result.status !== "EXPERIMENTAL" || !result.pick || !Number.isFinite(Number(result.probability)) || !result.americanOdds) {
-                skipped.push({ league, game: game.name || game.shortName || "Partido", market, reason: result.message || "Sin cuota utilizable para este mercado." });
+              if (result.status !== "EXPERIMENTAL" || !result.pick || !Number.isFinite(Number(result.probability)) || !result.americanOdds || result.betStatus !== "MODEL_EDGE_UNVALIDATED") {
+                skipped.push({ league, game: game.name || game.shortName || "Partido", market, reason: result.recommendation || result.message || "No supera el filtro de punto de equilibrio." });
                 continue;
               }
               candidates.push({
@@ -298,7 +298,9 @@ app.get("/api/top-picks", async (req, res) => {
                 awayTeam: game.awayTeam?.name || "",
                 kickoff: game.date?.start || game.date || game.startTime || null,
                 market, pick: result.pick, probability: Number(result.probability),
-                americanOdds: result.americanOdds, marketProbabilityNoVig: result.marketProbabilityNoVig ?? null,
+                americanOdds: result.americanOdds, breakEvenProbability: result.breakEvenProbability ?? null,
+                expectedValuePer100: result.expectedValuePer100 ?? null,
+                marketProbabilityNoVig: result.marketProbabilityNoVig ?? null,
                 projection: result.projection || null, note: result.note || "", source: result.source || "Modelo experimental"
               });
             } catch (error) {
