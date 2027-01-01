@@ -52,33 +52,52 @@ button:hover{border-color:#4ce99a;transform:translateY(-1px)}
 #history:empty,#performance:empty,#analysis:empty{display:none}
 @media(max-width:700px){body{padding:0 12px 30px}.container>h1{padding-top:22px}.controls{grid-template-columns:1fr;padding:13px}.game-list{grid-template-columns:1fr}.actions{display:grid;grid-template-columns:1fr 1fr}.actions button{min-width:0;padding:11px 8px;font-size:12px}.tabs{gap:7px}.tab{min-width:74px;padding:10px 13px}.analysis{padding:15px}.odds{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:380px){.actions{grid-template-columns:1fr}.game{padding:13px}.team{font-size:13px}}
+
+.app-header{display:flex;align-items:center;gap:12px;padding:27px 4px 17px;border-bottom:1px solid #203449}
+.brand-mark{display:grid;place-items:center;width:45px;height:45px;border-radius:14px;background:linear-gradient(145deg,#55f49a,#16b978);color:#06150d;font-size:28px;font-weight:900;box-shadow:0 8px 24px #22d47b2a}
+.brand-copy{min-width:0;flex:1}.app-header h1{font-size:clamp(21px,3vw,29px);letter-spacing:-.8px}.app-header .sub{margin:3px 0 0;text-align:left;font-size:12px}.live-tag{font-size:10px;font-weight:900;letter-spacing:.12em;color:#75efaa;border:1px solid #286346;background:#102b22;border-radius:20px;padding:7px 10px}.live-tag i{display:inline-block;width:6px;height:6px;background:#4af09b;border-radius:50%;margin-right:5px}
+.sport-section{padding:17px 0 2px}.section-label{display:block;font-size:10px;font-weight:850;letter-spacing:.14em;color:#8297ad;margin:0 0 8px}.tabs{margin:0;gap:7px}.tab{min-width:0;flex:1;padding:10px 9px;font-size:12px}
+.filter-panel{margin-top:17px;padding:17px;background:linear-gradient(145deg,#12243a,#0d1a2a);border:1px solid #263e55;border-radius:19px}.panel-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.panel-heading .section-label{margin:0 0 4px}.panel-heading h2{font-size:18px;margin:0;letter-spacing:-.4px}.calendar-mark{font-size:23px;color:#50e99a}
+.controls{background:none;border:0;border-radius:0;padding:0;gap:10px}.controls .field{gap:6px}.controls label{font-size:10px}.controls input,.controls select{border-radius:11px;min-height:46px}
+.actions{margin-top:13px;display:grid;grid-template-columns:1.2fr 1fr;gap:9px}.actions button{font-size:11px;letter-spacing:.02em;padding:11px 9px}
+.utility-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:11px 0 4px}.utility-nav button{display:flex;align-items:center;justify-content:center;gap:7px;background:#0e1b2a;border:1px solid #22384d;color:#bdcbd9;font-size:12px;padding:11px 7px}.utility-nav button:hover{color:#7af0ad}
+#message{margin:13px 0 14px;padding:11px 13px;border-radius:11px;background:#0c1c28;color:#70eaaa;border:1px solid #1b3b36}
+#results:empty{display:none}
+@media(max-width:560px){.app-header{padding-top:20px}.brand-mark{width:39px;height:39px}.app-header h1{font-size:20px}.live-tag{font-size:9px}.tab{font-size:10px;padding:10px 5px}.filter-panel{padding:14px}.controls{grid-template-columns:1fr}.actions{grid-template-columns:1fr 1fr}.utility-nav button{font-size:10px}.utility-nav button span{white-space:nowrap}}
 </style>
 </head>
 <body>
 <div class="container">
-<h1><span style="color:#45ef91">◈</span> SPORTS PICK LAB</h1>
-<p class="sub">PRO ANALYTICS · Análisis deportivo y oportunidades de apuesta</p>
+<header class="app-header">
+ <div class="brand-mark">◈</div>
+ <div class="brand-copy"><h1>SPORTS PICK LAB</h1><p class="sub">Tu centro de análisis deportivo</p></div>
+ <span class="live-tag"><i></i> PRO</span>
+</header>
+<section class="sport-section"><div class="section-label">DEPORTE</div>
 <div class="tabs">
 <button class="tab active" data-sport="nba">NBA</button>
 <button class="tab" data-sport="soccer">SOCCER</button>
 <button class="tab" data-sport="nfl">NFL</button>
 <button class="tab" data-sport="nhl">NHL</button>
 <button class="tab" data-sport="college">COLLEGE</button>
-</div>
+</div></section>
+<section class="filter-panel"><div class="panel-heading"><div><span class="section-label">AGENDA</span><h2>Encuentra tu partido</h2></div><span class="calendar-mark">▦</span></div>
 <div class="controls">
 <div class="field"><label for="date">FECHA DEL PARTIDO</label><input type="date" id="date"></div>
 <div class="field" id="leagueField" style="display:none"><label for="league">LIGA / COMPETICIÓN</label><select id="league"><option value="eng.1">Premier League</option><option value="esp.1">LaLiga</option><option value="ita.1">Serie A</option><option value="ger.1">Bundesliga</option><option value="fra.1">Ligue 1</option><option value="uefa.champions">Champions League</option><option value="uefa.europa">Europa League</option><option value="uefa.europa.conf">Conference League</option></select></div>
 <div class="field"><label for="market">MERCADO A EVALUAR</label><select id="market"></select></div>
 </div>
 <div class="actions">
-<button class="main" id="show">CARGAR PARTIDOS</button>
+<button class="main" id="show">BUSCAR PARTIDOS <span>→</span></button>
 <button id="new">SIGUIENTE PARTIDO</button>
-<button id="historyBtn">VER HISTORIAL</button>
-<button id="performanceBtn">RENDIMIENTO</button>
-<button id="topPicksBtn" style="display:none">TOP 3 DEL DÍA</button>
-</div>
+</div></section>
+<nav class="utility-nav">
+<button id="historyBtn">◷ <span>HISTORIAL</span></button>
+<button id="performanceBtn">▥ <span>RENDIMIENTO</span></button>
+<button id="topPicksBtn" style="display:none">✦ <span>TOP 3 DEL DÍA</span></button>
+</nav>
 <div id="message">Selecciona deporte y fecha para cargar los partidos.</div>
-<div id="results" class="game-list"></div>
+<section id="results" class="game-list"></section>
 <div id="analysis"></div>
 <div id="history"></div>
 <div id="performance"></div>
