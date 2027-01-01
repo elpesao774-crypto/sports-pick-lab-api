@@ -264,6 +264,176 @@ async function analyzeSoccer(game, market, league) {
   };
 }
 
+
+const nflCache = { at: 0, teams: null, schedules: null };
+const NFL_CACHE_MS = 30 * 60 * 1000;
+const NFL_TEAM_STATS_URL = "https://github.com/nflverse/nflverse-data/releases/download/stats_team/stats_team_week_";
+const NFL_SCHEDULES_URL = "https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv";
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [], field = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n") { row.push(field.replace(/\r$/, "")); if (row.some(v => v !== "")) rows.push(row); row = []; field = ""; }
+    else field += c;
+  }
+  if (field || row.length) { row.push(field.replace(/\r$/, "")); rows.push(row); }
+  if (!rows.length) return [];
+  const headers = rows.shift();
+  return rows.map(values => Object.fromEntries(headers.map((h, i) => [h, values[i] ?? ""])));
+}
+const nval = value => value === "" || value == null ? null : Number(value);
+function nflTeamCode(name = "") {
+  const raw = String(name).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const aliases = {
+    arizona:"ARI",arizonacardinals:"ARI",atlanta:"ATL",atlantafalcons:"ATL",
+    baltimore:"BAL",baltimoreravens:"BAL",buffalo:"BUF",buffalobills:"BUF",
+    carolina:"CAR",carolinapanthers:"CAR",chicago:"CHI",chicagobears:"CHI",
+    cincinnati:"CIN",cincinnatibengals:"CIN",cleveland:"CLE",clevelandbrowns:"CLE",
+    dallas:"DAL",dallascowboys:"DAL",denver:"DEN",denverbroncos:"DEN",
+    detroit:"DET",detroitlions:"DET",greenbay:"GB",greenbaypackers:"GB",
+    houston:"HOU",houstontexans:"HOU",indianapolis:"IND",indianapoliscolts:"IND",
+    jacksonville:"JAX",jacksonvillejaguars:"JAX",kansascity:"KC",kansascitychiefs:"KC",
+    lasvegas:"LV",lasvegasraiders:"LV",raiders:"LV",losangeleschargers:"LAC",
+    chargers:"LAC",losangelesrams:"LA",rams:"LA",miami:"MIA",miamidolphins:"MIA",
+    minnesota:"MIN",minnesotavikings:"MIN",newengland:"NE",newenglandpatriots:"NE",
+    neworleans:"NO",neworleanssaints:"NO",newyorkgiants:"NYG",giants:"NYG",
+    newyorkjets:"NYJ",jets:"NYJ",philadelphia:"PHI",philadelphiaeagles:"PHI",
+    pittsburgh:"PIT",pittsburghsteelers:"PIT",sanfrancisco:"SF",sanfrancisco49ers:"SF",
+    seattle:"SEA",seattleseahawks:"SEA",tampabay:"TB",tampabaybuccaneers:"TB",
+    tennessee:"TEN",tennesseetitans:"TEN",washington:"WAS",washingtoncommanders:"WAS"
+  };
+  if (aliases[raw]) return aliases[raw];
+  const code = String(name).toUpperCase().replace(/[^A-Z]/g, "");
+  const valid = new Set(["ARI","ATL","BAL","BUF","CAR","CHI","CIN","CLE","DAL","DEN","DET","GB","HOU","IND","JAX","KC","LV","LAC","LA","MIA","MIN","NE","NO","NYG","NYJ","PHI","PIT","SF","SEA","TB","TEN","WAS"]);
+  return valid.has(code) ? code : null;
+}
+async function fetchCsv(url) {
+  const response = await fetch(url, { headers: { "User-Agent": "SportsPickLab/1.0", "Accept": "text/csv" }, signal: AbortSignal.timeout(25000) });
+  if (!response.ok) throw new Error("nflverse respondió HTTP " + response.status + " al descargar los datos.");
+  return parseCsv(await response.text());
+}
+async function getNflData() {
+  if (nflCache.teams && nflCache.schedules && Date.now() - nflCache.at < NFL_CACHE_MS) return nflCache;
+  const season = new Date().getUTCFullYear();
+  const [teamRows, scheduleRows] = await Promise.all([
+    fetchCsv(NFL_TEAM_STATS_URL + season + ".csv"),
+    fetchCsv(NFL_SCHEDULES_URL)
+  ]);
+  const completed = scheduleRows.filter(g => Number(g.season) === season && ["REG","POST"].includes(g.game_type) &&
+    nval(g.home_score) !== null && nval(g.away_score) !== null && g.home_team && g.away_team);
+  const byTeam = {};
+  for (const g of completed) {
+    const hs = nval(g.home_score), as = nval(g.away_score);
+    for (const [team, scored, allowed, opponent] of [[g.home_team,hs,as,g.away_team],[g.away_team,as,hs,g.home_team]]) {
+      if (!byTeam[team]) byTeam[team] = { code:team, games:0, pf:0, pa:0, recent:[] };
+      const t = byTeam[team]; t.games++; t.pf += scored; t.pa += allowed;
+      t.recent.push({ scored, allowed, date:g.gameday });
+    }
+  }
+  const epa = {};
+  for (const r of teamRows) {
+    if (Number(r.season) !== season || !["REG","POST"].includes(r.season_type)) continue;
+    const team = r.team;
+    const pe = nval(r.passing_epa), re = nval(r.rushing_epa);
+    const plays = (nval(r.attempts) || 0) + (nval(r.carries) || 0);
+    if (!team || pe === null || re === null || plays <= 0) continue;
+    if (!epa[team]) epa[team] = { total:0, plays:0, weeks:0 };
+    epa[team].total += pe + re; epa[team].plays += plays; epa[team].weeks++;
+  }
+  for (const [team, stats] of Object.entries(byTeam)) {
+    const e = epa[team];
+    stats.ppg = stats.pf / stats.games;
+    stats.papg = stats.pa / stats.games;
+    stats.epaPerPlay = e && e.plays ? e.total / e.plays : null;
+    stats.games = stats.games;
+  }
+  const teams = Object.fromEntries(Object.entries(byTeam).filter(([,t]) => t.games >= 3 && Number.isFinite(t.ppg) && Number.isFinite(t.papg)));
+  if (Object.keys(teams).length < 20) throw new Error("nflverse solo tiene estadísticas suficientes de " + Object.keys(teams).length + " equipos. Se requieren al menos 20; no se genera un pick.");
+  nflCache.at = Date.now(); nflCache.teams = teams; nflCache.schedules = scheduleRows;
+  return nflCache;
+}
+function findNflMarket(root, keys) {
+  const queue = [root], seen = new Set();
+  while (queue.length) {
+    const value = queue.shift();
+    if (!value || typeof value !== "object" || seen.has(value)) continue;
+    seen.add(value);
+    for (const key of keys) if (value[key] && typeof value[key] === "object") return value[key];
+    for (const child of Object.values(value)) if (child && typeof child === "object") queue.push(child);
+  }
+  return {};
+}
+function nflOddsValue(value) {
+  const n = Number(String(value ?? "").replace("+",""));
+  return Number.isFinite(n) && n !== 0 ? n : null;
+}
+function analyzeNfl(game, market) {
+  return getNflData().then(data => {
+    const homeName = game.homeTeam?.name || game.teams?.home?.name || game.home?.name || game.homeTeam;
+    const awayName = game.awayTeam?.name || game.teams?.visitors?.name || game.teams?.away?.name || game.away?.name || game.awayTeam;
+    const homeCode = nflTeamCode(homeName), awayCode = nflTeamCode(awayName);
+    const home = homeCode && data.teams[homeCode], away = awayCode && data.teams[awayCode];
+    if (!home || !away) return { status:"NO_BET", message:"No se pudieron emparejar ambos equipos con los datos de nflverse. No se genera pronóstico.", source:"nflverse", diagnostic:{homeName,awayName,homeCode,awayCode} };
+    const homeDefense = home.papg, awayDefense = away.papg;
+    const projectedHome = (home.ppg + awayDefense) / 2 + 1.3;
+    const projectedAway = (away.ppg + homeDefense) / 2;
+    const margin = projectedHome - projectedAway, total = projectedHome + projectedAway;
+    const oddsRoot = game.odds?.data || game.odds || game.bettingOdds || {};
+    const ml = findNflMarket(oddsRoot,["moneyline","moneyLine","h2h","money_line"]);
+    const spread = findNflMarket(oddsRoot,["spread","spreads","pointSpread","handicap"]);
+    const totals = findNflMarket(oddsRoot,["overUnder","over_under","total","totals"]);
+    const schedule = data.schedules.find(g => g.home_team === homeCode && g.away_team === awayCode &&
+      (String(g.gameday || "").slice(0,10) === String(game.date || game.startTime || game.date?.date || "").slice(0,10) ||
+       !game.date && !game.startTime));
+    const homeMl = nflOddsValue(ml.home ?? ml.homeOdds ?? ml.host ?? schedule?.home_moneyline);
+    const awayMl = nflOddsValue(ml.away ?? ml.awayOdds ?? ml.visitor ?? schedule?.away_moneyline);
+    const homeSpreadOdds = nflOddsValue(spread.home ?? spread.homeOdds ?? schedule?.home_spread_odds);
+    const awaySpreadOdds = nflOddsValue(spread.away ?? spread.awayOdds ?? schedule?.away_spread_odds);
+    const spreadLine = nval(spread.line ?? spread.homeLine ?? spread.handicap ?? schedule?.spread_line);
+    const totalLine = nval(totals.total ?? totals.line ?? totals.points ?? schedule?.total_line);
+    const american = n => n === null ? null : (n > 0 ? "+" : "") + n;
+    const sigmoidNfl = x => 1 / (1 + Math.exp(-x));
+    let pick = null, probability = null, odds = null, projection = { home:+projectedHome.toFixed(1), away:+projectedAway.toFixed(1), total:+total.toFixed(1), marginHome:+margin.toFixed(1) };
+    if (market === "Moneyline") {
+      const pHome = sigmoidNfl(margin / 13.5);
+      pick = pHome >= 0.5 ? homeName : awayName;
+      probability = Math.max(pHome,1-pHome);
+      odds = pHome >= 0.5 ? homeMl : awayMl;
+    } else if (market === "Spread") {
+      if (spreadLine === null) return { status:"NO_BET", message:"La proyección NFL está lista, pero no hay una línea Spread disponible y verificable para este partido.", projection, source:"nflverse" };
+      const homeCover = sigmoidNfl((margin + spreadLine) / 13.5);
+      const chooseHome = homeCover >= 0.5;
+      pick = (chooseHome ? homeName : awayName) + " " + (chooseHome ? (spreadLine > 0 ? "+" : "") + spreadLine : (spreadLine > 0 ? "-" : "+") + Math.abs(spreadLine));
+      probability = chooseHome ? homeCover : 1-homeCover;
+      odds = chooseHome ? homeSpreadOdds : awaySpreadOdds;
+    } else if (market === "Over / Under Points") {
+      if (totalLine === null) return { status:"NO_BET", message:"La proyección NFL está lista, pero no hay una línea total Over/Under verificable para este partido.", projection, source:"nflverse" };
+      const overP = sigmoidNfl((total-totalLine)/7.5);
+      const over = overP >= 0.5;
+      pick = (over ? "OVER " : "UNDER ") + totalLine;
+      probability = over ? overP : 1-overP;
+      odds = nflOddsValue(over ? (totals.over ?? totals.overOdds ?? schedule?.over_odds) : (totals.under ?? totals.underOdds ?? schedule?.under_odds));
+    } else return { status:"NO_BET", message:"Mercado NFL no implementado.", source:"nflverse" };
+    const pHomeMarket = americanProbability(homeMl), pAwayMarket = americanProbability(awayMl);
+    const noVig = pHomeMarket !== null && pAwayMarket !== null ? pHomeMarket/(pHomeMarket+pAwayMarket) : null;
+    return {
+      status:"EXPERIMENTAL", pick, probability:+(probability*100).toFixed(1), americanOdds:american(odds),
+      projection, marketProbabilityNoVig:noVig===null?null:+((pick===homeName?noVig:pick===awayName?1-noVig:noVig)*100).toFixed(1),
+      expectedValue:null, recommendation:"NO DECLARAR +EV: modelo experimental pendiente de backtesting",
+      note:"Modelo preliminar basado en puntos anotados/permitidos por partido y ventaja local. Se utiliza EPA por jugada como dato de diagnóstico cuando está disponible. No está calibrado ni validado históricamente.",
+      source:"nflverse (team stats + schedules)", gamesSample:{home:home.games,away:away.games}, updatedAt:new Date(data.at).toISOString()
+    };
+  });
+}
+
 function findTeam(teams, name) {
   const target = String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   let best = null, bestScore = 0;
@@ -368,7 +538,8 @@ export async function analyzeGame({ sport, game, market, league }) {
   if (!game || !market) return { status: "NO_BET", message: "Faltan datos del partido o mercado." };
   if (sport === "nba") return analyzeNba(game, market);
   if (sport === "soccer") return analyzeSoccer(game, market, league || "eng.1");
-  const sources = { soccer: "SoccerSTATS", nfl: "NFL.com", nhl: "NHL.com" };
+  if (sport === "nfl") return analyzeNfl(game, market);
+  const sources = { nhl: "NHL.com" };
   return {
     status: "NO_BET",
     message: "El motor estadístico de " + sport.toUpperCase() + " todavía no está integrado. No se genera un pick basado únicamente en las cuotas.",
