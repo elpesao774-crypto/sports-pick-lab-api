@@ -170,7 +170,87 @@ app.post("/api/analyze", async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
+
+const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\\/$/, "");
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+async function supabaseRequest(pathname, options = {}) {
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+    const error = new Error("Faltan SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en Render.");
+    error.status = 503;
+    throw error;
+  }
+  const response = await fetch(SUPABASE_URL + "/rest/v1/" + pathname, {
+    ...options,
+    headers: {
+      "apikey": SUPABASE_SERVICE_ROLE_KEY,
+      "Authorization": "Bearer " + SUPABASE_SERVICE_ROLE_KEY,
+      "Content-Type": "application/json",
+      "Prefer": options.prefer || "return=representation",
+      ...(options.headers || {})
+    },
+    signal: AbortSignal.timeout(15000)
+  });
+  const body = await response.text();
+  let data = null;
+  try { data = body ? JSON.parse(body) : null; } catch { data = body; }
+  if (!response.ok) {
+    const error = new Error(data?.message || data?.hint || ("Supabase HTTP " + response.status));
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+app.post("/api/picks", async (req, res) => {
+  try {
+    const items = Array.isArray(req.body?.picks) ? req.body.picks : [];
+    if (!items.length) return res.json({ saved: 0 });
+    const rows = items.filter(p => p && p.pick && p.game_id && p.market).map(p => ({
+      sport: p.sport,
+      league: p.league || null,
+      game_id: String(p.game_id),
+      game_date: p.game_date || null,
+      home_team: p.home_team || null,
+      away_team: p.away_team || null,
+      market: p.market,
+      pick: p.pick,
+      probability: Number.isFinite(Number(p.probability)) ? Number(p.probability) : null,
+      american_odds: p.american_odds || null,
+      projection: p.projection || null,
+      source: p.source || null,
+      result: "pending"
+    }));
+    if (!rows.length) return res.json({ saved: 0 });
+    const data = await supabaseRequest("picks?on_conflict=sport,game_id,market", {
+      method: "POST",
+      body: JSON.stringify(rows),
+      prefer: "resolution=ignore-duplicates,return=representation"
+    });
+    return res.json({ saved: Array.isArray(data) ? data.length : 0 });
+  } catch (error) {
+    return res.status(error.status || 502).json({ error: "No se pudieron guardar los picks.", details: error.message });
+  }
+});
+
+app.get("/api/picks", async (req, res) => {
+  try {
+    const date = String(req.query.date || "");
+    if (date && !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: "Fecha inválida." });
+    const filters = ["select=*", "order=game_date.desc.nullslast,created_at.desc", "limit=300"];
+    if (date) {
+      const start = encodeURIComponent(date + "T00:00:00");
+      const end = encodeURIComponent(date + "T23:59:59.999");
+      filters.push("game_date=gte." + start, "game_date=lte." + end);
+    }
+    if (req.query.sport && SPORTS[req.query.sport]) filters.push("sport=eq." + encodeURIComponent(req.query.sport));
+    const data = await supabaseRequest("picks?" + filters.join("&"), { method: "GET" });
+    return res.json({ picks: Array.isArray(data) ? data : [] });
+  } catch (error) {
+    return res.status(error.status || 502).json({ error: "No se pudo cargar el historial.", details: error.message });
+  }
+});
+\napp.listen(PORT, () => {
   console.log(`Sports Pick Lab running on port ${PORT}`);
 });
 
