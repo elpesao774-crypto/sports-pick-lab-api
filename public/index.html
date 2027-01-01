@@ -65,12 +65,14 @@ button{cursor:pointer}
 <button class="main" id="show">CARGAR PARTIDOS</button>
 <button id="new">SIGUIENTE PARTIDO</button>
 <button id="historyBtn">VER HISTORIAL</button>
+<button id="performanceBtn">RENDIMIENTO</button>
 <button id="topPicksBtn" style="display:none">TOP 3 DEL DÍA</button>
 </div>
 <div id="message">Selecciona deporte y fecha para cargar los partidos.</div>
 <div id="results" class="game-list"></div>
 <div id="analysis"></div>
 <div id="history"></div>
+<div id="performance"></div>
 <p class="note">Las cuotas se muestran en formato americano. Una cuota de mercado no es una predicción. La app marcará SIN APUESTA si todavía no hay datos suficientes para calcular una probabilidad independiente y una ventaja real.</p>
 </div>
 <script>
@@ -303,6 +305,27 @@ async function loadHistory(){
  }
 }
 document.getElementById("historyBtn").addEventListener("click",loadHistory);
+
+async function loadPerformance(){
+ const root=document.getElementById("performance");
+ root.innerHTML='<section class="analysis"><h2>Rendimiento histórico</h2><p class="explain">Calculando...</p></section>';
+ try{
+  const response=await fetch("/api/picks/performance?sport="+encodeURIComponent(sport));
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.details||data.error||"Error calculando rendimiento");
+  const groups=data.groups||[];
+  if(!groups.length){root.innerHTML='<section class="analysis"><h2>Rendimiento · '+sport.toUpperCase()+'</h2><p class="explain">Todavía no hay picks guardados para medir.</p></section>';return;}
+  root.innerHTML='<section class="analysis"><h2>Rendimiento histórico · '+sport.toUpperCase()+'</h2><p class="explain">'+data.totalPicks+' picks registrados · '+data.settled+' liquidados. Cada pick se calcula con una unidad plana.</p>'+
+   groups.map(g=>{
+    const roi=g.roi===null?'No calculable (faltan cuotas)':(g.roi>0?'+':'')+g.roi+'%';
+    const units=(g.netUnits>0?'+':'')+g.netUnits+' u';
+    const rate=g.winRate===null?'—':g.winRate+'%';
+    return '<article class="history-item"><b>'+g.market+'</b><p>Ganados: '+g.won+' · Perdidos: '+g.lost+' · Push: '+g.push+' · Pendientes: '+g.pending+'</p><p><b>Acierto:</b> '+rate+' · <b>Beneficio:</b> '+units+' · <b>ROI:</b> '+roi+'</p><small>Cuotas disponibles para ROI: '+g.oddsCount+'.</small></article>';
+   }).join('')+'<p class="explain">'+data.note+'</p><p class="explain">Con menos de 30 resultados liquidados por mercado, la muestra todavía es pequeña para sacar conclusiones firmes.</p></section>';
+ }catch(error){root.innerHTML='<section class="analysis"><h2>Rendimiento</h2><p class="explain">No se pudo calcular: '+error.message+'</p></section>';}
+}
+document.getElementById("performanceBtn").addEventListener("click",loadPerformance);
+
 
 document.getElementById("market").addEventListener("change",()=>{});
 leagueInput.addEventListener("change",()=>{
