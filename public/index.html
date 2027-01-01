@@ -285,16 +285,16 @@ async function loadHistory(){
  const root=document.getElementById("history");
  root.innerHTML='<section class="analysis"><h2>Historial de picks</h2><p class="explain">Cargando...</p></section>';
  try{
-  if(sport==="nba"){
-   const settleResponse=await fetch("/api/picks/settle",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sport:"nba",date:dateInput.value})});
-   if(!settleResponse.ok){const settleError=await settleResponse.json().catch(()=>({}));throw new Error(settleError.details||settleError.error||"No se pudo verificar resultados NBA.");}
+  if(sport==="nba"||sport==="soccer"){
+   const settleResponse=await fetch("/api/picks/settle",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sport,date:dateInput.value})});
+   if(!settleResponse.ok){const settleError=await settleResponse.json().catch(()=>({}));throw new Error(settleError.details||settleError.error||"No se pudieron verificar los resultados.");}
   }
   const response=await fetch("/api/picks?date="+encodeURIComponent(dateInput.value)+"&sport="+encodeURIComponent(sport));
   const data=await response.json();
   if(!response.ok)throw new Error(data.details||data.error||"Error cargando historial");
   const picks=data.picks||[];
   if(!picks.length){root.innerHTML='<section class="analysis"><h2>Historial · '+dateInput.value+'</h2><p class="explain">No hay picks guardados para esta fecha.</p></section>';return;}
-  root.innerHTML='<section class="analysis"><h2>Historial · '+dateInput.value+'</h2><p class="explain">'+picks.length+' selecciones registradas. Los resultados se mostrarán pendientes hasta integrar la verificación automática.</p>'+picks.map(p=>{
+  root.innerHTML='<section class="analysis"><h2>Historial · '+dateInput.value+'</h2><p class="explain">'+picks.length+' selecciones registradas. Los resultados se actualizan automáticamente cuando el proveedor confirma el marcador final.</p>'+picks.map(p=>{
    const mark=p.result==="won"?"✅ GANADO":p.result==="lost"?"❌ PERDIDO":p.result==="push"?"➖ PUSH":"⏳ PENDIENTE";
    return '<article class="history-item"><b>'+mark+'</b><p>'+p.away_team+' @ '+p.home_team+'</p><p><b>'+p.market+':</b> '+p.pick+'</p><small>'+p.sport.toUpperCase()+' · '+(p.probability??"—")+'% · Cuota '+(p.american_odds||"No disponible")+'</small></article>';
   }).join("")+'</section>';
