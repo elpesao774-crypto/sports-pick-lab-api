@@ -218,10 +218,22 @@ async function analyzeSoccer(game, market, league) {
     if(raw.every(x=>x!==null)) marketProbabilityNoVig=raw[options.indexOf(best)]/raw.reduce((a,b)=>a+b,0);
     if(Number.isFinite(best.odd)&&best.odd!==0)americanOdds=(best.odd>0?"+":"")+best.odd;
   } else if(market==="Double Chance"){
-    const options=[{name:"1X",p:probs.home+probs.draw},{name:"12",p:probs.home+probs.away},{name:"X2",p:probs.draw+probs.away}];
+    const dc=odds.doubleChance||odds.double_chance||odds.doublechance||odds.dc||{};
+    const price=value=>{const n=Number(String(value??"").replace("+",""));return Number.isFinite(n)&&n!==0?n:null;};
+    const options=[{name:"1X",p:probs.home+probs.draw,odd:price(dc["1X"]??dc.homeDraw??dc.home_draw)},{name:"12",p:probs.home+probs.away,odd:price(dc["12"]??dc.homeAway??dc.home_away)},{name:"X2",p:probs.draw+probs.away,odd:price(dc["X2"]??dc.drawAway??dc.draw_away)}];
     const best=options.reduce((a,b)=>b.p>a.p?b:a);pick=best.name;probability=best.p;
+    const raw=options.map(x=>americanProbability(x.odd));
+    if(raw.every(x=>x!==null)){const total=raw.reduce((a,b)=>a+b,0);marketProbabilityNoVig=raw[options.indexOf(best)]/total;}
+    if(best.odd!==null)americanOdds=(best.odd>0?"+":"")+best.odd;
   } else if(market==="Both Teams To Score"){
+    const btts=odds.bothTeamsToScore||odds.both_teams_to_score||odds.btts||odds.bothTeamsScore||{};
+    const yes=Number(String(btts.yes??btts.yesOdds??btts.yesPrice??btts["Sí"]??"").replace("+",""));
+    const no=Number(String(btts.no??btts.noOdds??btts.noPrice??"").replace("+",""));
     pick=probs.btts>=0.5?"Sí":"No";probability=probs.btts>=0.5?probs.btts:1-probs.btts;
+    const yp=americanProbability(yes),np=americanProbability(no);
+    if(yp!==null&&np!==null)marketProbabilityNoVig=(pick==="Sí"?yp:np)/(yp+np);
+    const chosen=pick==="Sí"?yes:no;
+    if(Number.isFinite(chosen)&&chosen!==0)americanOdds=(chosen>0?"+":"")+chosen;
   } else if(market==="Spread (Asian Handicap)") {
     const spread=odds.spread||odds.handicap||{};
     const line=Number(spread.line??spread.homeLine??spread.handicap);
@@ -260,7 +272,7 @@ async function analyzeSoccer(game, market, league) {
     projection:{home:+lambdaHome.toFixed(2),away:+lambdaAway.toFixed(2),total:+(lambdaHome+lambdaAway).toFixed(2)},
     marketProbabilityNoVig:marketProbabilityNoVig===null?null:+(marketProbabilityNoVig*100).toFixed(1),
     expectedValue:null,recommendation:"SIN +EV VALIDADO: modelo experimental pendiente de backtesting",
-    note:"Modelo Poisson preliminar con goles a favor y en contra en tablas HOME/AWAY oficiales de Football-Data.org, ajustados al promedio de liga. No está calibrado ni validado históricamente; no declara apuestas de valor.",
+    note:"Modelo Poisson preliminar con goles a favor y en contra en tablas HOME/AWAY oficiales de Football-Data.org, ajustados al promedio de liga. No está calibrado ni validado históricamente; no declara apuestas de valor. "+(market==="Double Chance"&&marketProbabilityNoVig===null?"El proveedor no entregó cuotas Double Chance completas; no se reutilizaron cuotas 1X2. ":market==="Both Teams To Score"&&marketProbabilityNoVig===null?"El proveedor no entregó cuotas Sí/No completas para BTTS; no se reutilizaron cuotas de otro mercado. ":""),
     source:"Football-Data.org",league,competition:stats.competition,updatedAt:new Date(stats.at).toISOString()
   };
 }
