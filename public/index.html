@@ -73,7 +73,7 @@ button{cursor:pointer}
 let sport="nba",games=[],selectedIndex=-1;
 const markets={
  nba:["Moneyline","Spread","Over / Under Points"],
- soccer:["1X2","Double Chance","Over / Under Goals","Both Teams To Score"],
+ soccer:["1X2","Double Chance","Spread (Asian Handicap)","Over / Under Goals","Both Teams To Score","Corners Over / Under"],
  nfl:["Moneyline","Spread","Over / Under Points"],
  nhl:["Moneyline","Puck Line","Over / Under Goals"],
  college:["Moneyline","Spread","Over / Under Points"]
@@ -115,7 +115,7 @@ function getOdds(g){
 }
 function oddsHtml(g){
  const o=getOdds(g);
- const ml=o.moneyline||{},sp=o.spread||{},ou=o.overUnder||o.total||{};
+ const ml=o.moneyline||{},sp=o.spread||{},ou=o.overUnder||o.total||{},corners=o.corners||o.cornerKicks||{};
  const entries=[];
  if(ml.home!==undefined||ml.away!==undefined){
   entries.push(["Moneyline local",american(ml.home)],["Moneyline visitante",american(ml.away)]);
