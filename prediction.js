@@ -535,15 +535,50 @@ function analyzeNba(game, market) {
     };
   });
 }
+function evaluateBetThreshold(result) {
+  if (!result || result.status !== "EXPERIMENTAL" || !result.pick) return result;
+  const american = Number(String(result.americanOdds ?? "").replace("+", ""));
+  const probability = Number(result.probability) / 100;
+  if (!Number.isFinite(probability) || probability <= 0 || probability >= 1) {
+    return { ...result, betStatus: "NO_BET", recommendation: "SIN APUESTA: probabilidad del modelo inválida." };
+  }
+  if (!Number.isFinite(american) || american === 0) {
+    return {
+      ...result,
+      betStatus: "NO_BET",
+      breakEvenProbability: null,
+      expectedValuePer100: null,
+      recommendation: "SIN APUESTA: falta una cuota americana verificable para calcular el punto de equilibrio."
+    };
+  }
+  const breakEven = american > 0 ? 100 / (american + 100) : (-american) / ((-american) + 100);
+  const profitPer100 = american > 0 ? american : 10000 / (-american);
+  const expectedValuePer100 = probability * profitPer100 - (1 - probability) * 100;
+  const passes = probability > breakEven;
+  return {
+    ...result,
+    betStatus: passes ? "MODEL_EDGE_UNVALIDATED" : "NO_BET",
+    breakEvenProbability: +(breakEven * 100).toFixed(1),
+    expectedValuePer100: +expectedValuePer100.toFixed(2),
+    recommendation: passes
+      ? "PASA EL FILTRO MATEMÁTICO DE CUOTA, PERO NO ES RECOMENDACIÓN: modelo experimental sin calibración ni backtesting."
+      : "SIN APUESTA: la probabilidad estimada no alcanza el punto de equilibrio de la cuota."
+  };
+}
+
 export async function analyzeGame({ sport, game, market, league }) {
   if (!game || !market) return { status: "NO_BET", message: "Faltan datos del partido o mercado." };
-  if (sport === "nba") return analyzeNba(game, market);
-  if (sport === "soccer") return analyzeSoccer(game, market, league || "eng.1");
-  if (sport === "nfl") return analyzeNfl(game, market);
-  const sources = { nhl: "NHL.com" };
-  return {
-    status: "NO_BET",
-    message: "El motor estadístico de " + sport.toUpperCase() + " todavía no está integrado. No se genera un pick basado únicamente en las cuotas.",
-    source: sources[sport] || "Sin fuente validada"
-  };
+  let result;
+  if (sport === "nba") result = await analyzeNba(game, market);
+  else if (sport === "soccer") result = await analyzeSoccer(game, market, league || "eng.1");
+  else if (sport === "nfl") result = await analyzeNfl(game, market);
+  else {
+    const sources = { nhl: "NHL.com" };
+    return {
+      status: "NO_BET",
+      message: "El motor estadístico de " + sport.toUpperCase() + " todavía no está integrado. No se genera un pick basado únicamente en las cuotas.",
+      source: sources[sport] || "Sin fuente validada"
+    };
+  }
+  return evaluateBetThreshold(result);
 }
