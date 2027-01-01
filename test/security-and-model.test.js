@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { nflSeasonForDate, nflverseHomeSpreadToHandicap } from "../prediction.js";
+import { nflSeasonForDate, nflverseHomeSpreadToHandicap, normalizeNbaTeamName } from "../prediction.js";
 import { readFile } from "node:fs/promises";
 
 test("NFL uses prior season in January and February", () => {
@@ -34,4 +34,10 @@ test("NBA totals are not assigned an unvalidated probability", async () => {
   const prediction = await readFile(new URL("../prediction.js", import.meta.url), "utf8");
   assert.match(prediction, /distribución estadística validada/);
   assert.doesNotMatch(prediction, /gap \* 0\.012/);
+});
+
+test("NBA recognizes common provider team aliases", () => {
+  assert.equal(normalizeNbaTeamName("LA Clippers"), "losangelesclippers");
+  assert.equal(normalizeNbaTeamName("Los Angeles Clippers"), "losangelesclippers");
+  assert.equal(normalizeNbaTeamName("Toronto Raptors"), "torontoraptors");
 });
