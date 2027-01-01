@@ -467,11 +467,26 @@ function analyzeNfl(game, market) {
   });
 }
 
+export function normalizeNbaTeamName(name = "") {
+  const key = String(name).toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+  const aliases = {
+    laclippers: "losangelesclippers",
+    clippers: "losangelesclippers",
+    lalakers: "losangeleslakers",
+    lakers: "losangeleslakers",
+    sixers: "philadelphia76ers",
+    76ers: "philadelphia76ers",
+    blazers: "portlandtrailblazers",
+    dubs: "goldenstatewarriors"
+  };
+  return aliases[key] || key;
+}
 function findTeam(teams, name) {
-  const target = String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const target = normalizeNbaTeamName(name);
+  if (!target) return null;
   let best = null, bestScore = 0;
   for (const team of Object.values(teams)) {
-    const key = team.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const key = normalizeNbaTeamName(team.name);
     const score = key === target ? 100 : (key.includes(target) || target.includes(key) ? Math.min(key.length, target.length) : 0);
     if (score > bestScore) { best = team; bestScore = score; }
   }
