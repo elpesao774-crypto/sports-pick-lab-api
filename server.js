@@ -258,83 +258,83 @@ app.get("/api/top-picks", async (req, res) => {
     const requestedLeague = String(req.query.league || "eng.1");
     if (!["nba", "soccer"].includes(sport)) return res.status(400).json({ error: "Top 3 disponible solo para NBA y Soccer." });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: "Fecha inválida." });
-    const config = { ...SPORTS[sport] };
-    if (sport === "soccer") {
-      if (!Object.prototype.hasOwnProperty.call(SOCCER_LEAGUES, requestedLeague)) return res.status(400).json({ error: "Competición no soportada." });
-      config.league = requestedLeague;
-    }
     if (!API_KEY) return res.status(500).json({ error: "Falta REALTIME_SPORTS_API_KEY en Render." });
-    const params = new URLSearchParams({ date, limit: "100", includeOdds: "true" });
-    const url = `https://www.realtimesportsapi.com/api/v1/sports/${config.sport}/leagues/${config.league}/events?${params}`;
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${API_KEY}` }, signal: AbortSignal.timeout(20000) });
-    const payload = await response.json();
-    if (!response.ok || payload.success === false) return res.status(response.status || 502).json({ error: "No se pudieron cargar los partidos.", details: payload });
-    const games = Array.isArray(payload.data) ? payload.data : [];
-    const markets = sport === "nba" ? ["Moneyline"] : ["1X2"];
-    const candidates = [];
-    const skipped = [];
-    for (const game of games) {
-      for (const market of markets) {
-        try {
-          const result = await analyzeGame({ sport, game, market, league: requestedLeague });
-          if (result.status !== "EXPERIMENTAL" || !result.pick || !Number.isFinite(Number(result.probability)) || !result.americanOdds) {
-            skipped.push({ game: game.name || game.shortName || "Partido", market, reason: result.message || "Faltan datos/odds verificables." });
-            continue;
-          }
-          candidates.push({
-            gameId: String(game.id || game.eventId || game.uid || ""),
-            game: game.name || game.shortName || ((game.awayTeam?.name || "Visitante") + " @ " + (game.homeTeam?.name || "Local")),
-            homeTeam: game.homeTeam?.name || "",
-            awayTeam: game.awayTeam?.name || "",
-            kickoff: game.date?.start || game.date || game.startTime || null,
-            market, pick: result.pick, probability: Number(result.probability),
-            americanOdds: result.americanOdds, marketProbabilityNoVig: result.marketProbabilityNoVig ?? null,
-            projection: result.projection || null, note: result.note || "", source: result.source || "Modelo experimental"
-          });
-        } catch (error) {
-          skipped.push({ game: game.name || game.shortName || "Partido", market, reason: error.message });
+
+    const leagueCodes = sport === "soccer" ? Object.keys(SOCCER_LEAGUES) : [null];
+    const markets = sport === "nba"
+      ? ["Moneyline"]
+      : ["1X2", "Double Chance", "Spread (Asian Handicap)", "Over / Under Goals", "Both Teams To Score", "Corners Over / Under"];
+    const candidates = [], skipped = [], leagueResults = [];
+
+    for (const league of leagueCodes) {
+      const config = { ...SPORTS[sport] };
+      if (sport === "soccer") config.league = league;
+      try {
+        const params = new URLSearchParams({ date, limit: "100", includeOdds: "true" });
+        const url = `https://www.realtimesportsapi.com/api/v1/sports/${config.sport}/leagues/${config.league}/events?${params}`;
+        const response = await fetch(url, { headers: { Authorization: `Bearer ${API_KEY}` }, signal: AbortSignal.timeout(20000) });
+        const payload = await response.json();
+        if (!response.ok || payload.success === false) {
+          leagueResults.push({ league, name: SOCCER_LEAGUES[league] || league, games: 0, status: "provider_error" });
+          skipped.push({ league, reason: "Proveedor no disponible para esta competición." });
+          continue;
         }
+        const games = Array.isArray(payload.data) ? payload.data : [];
+        leagueResults.push({ league, name: SOCCER_LEAGUES[league] || league, games: games.length, status: "loaded" });
+        for (const game of games) {
+          for (const market of markets) {
+            try {
+              const result = await analyzeGame({ sport, game, market, league: league || requestedLeague });
+              if (result.status !== "EXPERIMENTAL" || !result.pick || !Number.isFinite(Number(result.probability)) || !result.americanOdds) {
+                skipped.push({ league, game: game.name || game.shortName || "Partido", market, reason: result.message || "Sin cuota utilizable para este mercado." });
+                continue;
+              }
+              candidates.push({
+                gameId: String(game.id || game.eventId || game.uid || ""),
+                game: game.name || game.shortName || ((game.awayTeam?.name || "Visitante") + " @ " + (game.homeTeam?.name || "Local")),
+                league: SOCCER_LEAGUES[league] || league || "NBA",
+                leagueCode: league,
+                homeTeam: game.homeTeam?.name || "",
+                awayTeam: game.awayTeam?.name || "",
+                kickoff: game.date?.start || game.date || game.startTime || null,
+                market, pick: result.pick, probability: Number(result.probability),
+                americanOdds: result.americanOdds, marketProbabilityNoVig: result.marketProbabilityNoVig ?? null,
+                projection: result.projection || null, note: result.note || "", source: result.source || "Modelo experimental"
+              });
+            } catch (error) {
+              skipped.push({ league, game: game.name || game.shortName || "Partido", market, reason: error.message });
+            }
+          }
+        }
+      } catch (error) {
+        leagueResults.push({ league, name: SOCCER_LEAGUES[league] || league, games: 0, status: "error" });
+        skipped.push({ league, reason: error.message });
       }
     }
-    candidates.sort((a, b) => {
-      const aEdge = a.marketProbabilityNoVig == null ? -999 : a.probability - Number(a.marketProbabilityNoVig);
-      const bEdge = b.marketProbabilityNoVig == null ? -999 : b.probability - Number(b.marketProbabilityNoVig);
-      return bEdge - aEdge;
-    });
+
     const ranked = candidates.sort((a, b) => {
       const aHasMarket = Number.isFinite(Number(a.marketProbabilityNoVig));
       const bHasMarket = Number.isFinite(Number(b.marketProbabilityNoVig));
       if (aHasMarket && bHasMarket) {
-        const edge = (b.probability - Number(b.marketProbabilityNoVig)) -
-          (a.probability - Number(a.marketProbabilityNoVig));
+        const edge = (b.probability - Number(b.marketProbabilityNoVig)) - (a.probability - Number(a.marketProbabilityNoVig));
         if (edge !== 0) return edge;
-      } else if (aHasMarket !== bHasMarket) {
-        return aHasMarket ? -1 : 1;
-      }
+      } else if (aHasMarket !== bHasMarket) return aHasMarket ? -1 : 1;
       return b.probability - a.probability;
     });
     const top = ranked.slice(0, 3).map(x => {
       const hasMarket = Number.isFinite(Number(x.marketProbabilityNoVig));
       const edge = hasMarket ? x.probability - Number(x.marketProbabilityNoVig) : null;
-      return {
-        ...x,
-        modelEdgePercentagePoints: edge === null ? null : +edge.toFixed(1),
-        qualifies: edge !== null && edge > 0,
-        comparisonAvailable: hasMarket
-      };
+      return { ...x, modelEdgePercentagePoints: edge === null ? null : +edge.toFixed(1), qualifies: edge !== null && edge > 0, comparisonAvailable: hasMarket };
     });
-    const positiveEdgeCount = ranked.filter(x =>
-      Number.isFinite(Number(x.marketProbabilityNoVig)) &&
-      x.probability > Number(x.marketProbabilityNoVig)
-    ).length;
+    const positiveEdgeCount = ranked.filter(x => Number.isFinite(Number(x.marketProbabilityNoVig)) && x.probability > Number(x.marketProbabilityNoVig)).length;
     return res.json({
-      sport, date, league: sport === "soccer" ? requestedLeague : null,
-      picks: top,
-      candidatesEvaluated: candidates.length, rankedCount: ranked.length,
+      sport, date, league: sport === "soccer" ? "Todas las competiciones europeas configuradas" : null,
+      leaguesChecked: leagueResults, marketsChecked: markets,
+      picks: top, candidatesEvaluated: candidates.length, rankedCount: ranked.length,
       positiveEdgeCount, comparisonUnavailableCount: ranked.filter(x => !Number.isFinite(Number(x.marketProbabilityNoVig))).length,
       skippedCount: skipped.length,
       status: positiveEdgeCount ? "EXPERIMENTAL" : "NO_BET",
-      message: "Ranking experimental: modelos pendientes de calibración y backtesting. No representa +EV validado."
+      message: "Ranking experimental entre competiciones y mercados con datos disponibles. Los modelos no están calibrados ni validados; los mercados sin cuotas suficientes se descartan."
     });
   } catch (error) {
     return res.status(502).json({ error: "No se pudo generar el Top 3.", details: error.message });
