@@ -285,7 +285,11 @@ async function loadHistory(){
  const root=document.getElementById("history");
  root.innerHTML='<section class="analysis"><h2>Historial de picks</h2><p class="explain">Cargando...</p></section>';
  try{
-  const response=await fetch("/api/picks?date="+encodeURIComponent(dateInput.value));
+  if(sport==="nba"){
+   const settleResponse=await fetch("/api/picks/settle",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sport:"nba",date:dateInput.value})});
+   if(!settleResponse.ok){const settleError=await settleResponse.json().catch(()=>({}));throw new Error(settleError.details||settleError.error||"No se pudo verificar resultados NBA.");}
+  }
+  const response=await fetch("/api/picks?date="+encodeURIComponent(dateInput.value)+"&sport="+encodeURIComponent(sport));
   const data=await response.json();
   if(!response.ok)throw new Error(data.details||data.error||"Error cargando historial");
   const picks=data.picks||[];
