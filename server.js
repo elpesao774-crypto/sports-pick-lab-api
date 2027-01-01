@@ -236,7 +236,7 @@ app.post("/api/picks", async (req, res) => {
 app.get("/api/picks", async (req, res) => {
   try {
     const date = String(req.query.date || "");
-    if (date && !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: "Fecha inválida." });
+    if (date && !/^\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: "Fecha inválida." });
     const filters = ["select=*", "order=game_date.desc.nullslast,created_at.desc", "limit=300"];
     if (date) {
       const start = encodeURIComponent(date + "T00:00:00");
@@ -257,7 +257,7 @@ app.get("/api/top-picks", async (req, res) => {
     const date = String(req.query.date || "");
     const requestedLeague = String(req.query.league || "eng.1");
     if (!["nba", "soccer"].includes(sport)) return res.status(400).json({ error: "Top 3 disponible solo para NBA y Soccer." });
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: "Fecha inválida." });
+    if (!/^\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: "Fecha inválida." });
     const config = { ...SPORTS[sport] };
     if (sport === "soccer") {
       if (!Object.prototype.hasOwnProperty.call(SOCCER_LEAGUES, requestedLeague)) return res.status(400).json({ error: "Competición no soportada." });
