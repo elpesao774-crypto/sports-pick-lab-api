@@ -76,14 +76,32 @@ const FOOTBALL_DATA_COMPETITIONS = {
 const footballDataCache = new Map();
 
 function normalizeClub(name = "") {
-  return String(name).toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+  return String(name).toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/\\b(fc|cf|afc|sc|club|football club)\\b/g, "").replace(/[^a-z0-9]/g, "");
 }
 function matchSoccerTeam(table, name) {
   const target = normalizeClub(name);
+  if (!target) return null;
+  const aliases = {
+    "nottinghamforest": ["nottinghamforest"],
+    "fulham": ["fulham"],
+    "manchesterunited": ["manutd","manchesterunited"],
+    "manchestercity": ["mancity","manchestercity"],
+    "tottenhamhotspur": ["tottenham","spurs","tottenhamhotspur"],
+    "wolverhamptonwanderers": ["wolves","wolverhampton","wolverhamptonwanderers"],
+    "newcastleunited": ["newcastle","newcastleunited"],
+    "westhamunited": ["westham","westhamunited"],
+    "brightonandhovealbion": ["brighton","brightonandhovealbion"]
+  };
+  const targetKeys = [target, ...Object.entries(aliases).filter(([canonical, values]) => canonical === target || values.includes(target)).flatMap(([canonical, values]) => [canonical, ...values])];
   let best = null, score = 0;
   for (const team of Object.values(table)) {
     const candidate = normalizeClub(team.name);
-    const s = candidate === target ? 100 : (candidate.includes(target) || target.includes(candidate) ? Math.min(candidate.length,target.length) : 0);
+    const keys = [candidate, normalizeClub(team.shortName), normalizeClub(team.tla)];
+    let s = 0;
+    for (const a of targetKeys) for (const b of keys) {
+      if (a && b && a === b) s = Math.max(s, 100);
+      else if (a && b && (a.includes(b) || b.includes(a))) s = Math.max(s, Math.min(a.length,b.length));
+    }
     if (s > score) { best = team; score = s; }
   }
   return score >= 5 ? best : null;
@@ -170,7 +188,11 @@ async function analyzeSoccer(game, market, league) {
   const homeName=game.homeTeam?.name||game.teams?.home?.name||game.home?.name;
   const awayName=game.awayTeam?.name||game.teams?.visitors?.name||game.teams?.away?.name||game.away?.name;
   const home=matchSoccerTeam(stats.home,homeName), away=matchSoccerTeam(stats.away,awayName);
-  if(!home||!away) return {status:"NO_BET",message:"Football-Data.org no encontró ambos equipos en las tablas local/visitante. No se genera pronóstico.",source:"Football-Data.org",league};
+  if(!home||!away) {
+    const availableHome = Object.values(stats.home).map(t=>t.name);
+    const availableAway = Object.values(stats.away).map(t=>t.name);
+    return {status:"NO_BET",message:"No se pudo emparejar "+(!home?"el local "+(homeName||"sin nombre"):"") + (!home&&!away?" y ":"") + (!away?"el visitante "+(awayName||"sin nombre"):"") + " con los equipos de Football-Data.org. Equipos locales disponibles: "+availableHome.slice(0,12).join(", ")+". Equipos visitantes disponibles: "+availableAway.slice(0,12).join(", ")+".",source:"Football-Data.org",league};
+  }
   if(home.gp<4||away.gp<4) return {status:"NO_BET",message:"Muestra insuficiente: cada equipo necesita al menos 4 partidos como local/visitante.",source:"Football-Data.org",league};
   const prior=5;
   const hGF=(home.gf+stats.avgHome*prior)/(home.gp+prior);
