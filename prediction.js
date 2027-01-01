@@ -92,10 +92,16 @@ async function getFootballDataStats(league) {
   const token = process.env.FOOTBALL_DATA_API_KEY;
   if (!token) throw new Error("Falta FOOTBALL_DATA_API_KEY en Render.");
   const competition = FOOTBALL_DATA_COMPETITIONS[league];
-  if (!competition) throw new Error("Football-Data.org no ofrece tablas HOME/AWAY para esta competición en nuestra integración gratuita. No se genera pronóstico.");
+  if (!competition) throw new Error("Football-Data.org no está configurado para esta competición.");
   const cached = footballDataCache.get(league);
   if (cached && Date.now() - cached.at < 6 * 60 * 60 * 1000) return cached;
-  const response = await fetch("https://api.football-data.org/v4/competitions/" + competition + "/standings", {
+
+  // Build home/away splits directly from finished fixtures. This avoids relying
+  // on the provider's HOME/AWAY standings arrays, which were absent in this response.
+  const now = new Date();
+  const season = now.getUTCMonth() >= 6 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
+  const params = new URLSearchParams({ season: String(season), status: "FINISHED" });
+  const response = await fetch("https://api.football-data.org/v4/competitions/" + competition + "/matches?" + params, {
     headers: { "X-Auth-Token": token, "Accept": "application/json" },
     signal: AbortSignal.timeout(15000)
   });
@@ -104,25 +110,30 @@ async function getFootballDataStats(league) {
     const detail = data.message || data.error || ("HTTP " + response.status);
     throw new Error("Football-Data.org rechazó la consulta: " + detail);
   }
-  const standings = Array.isArray(data.standings) ? data.standings : [];
-  const homeTable = standings.find(x => x.type === "HOME")?.table || [];
-  const awayTable = standings.find(x => x.type === "AWAY")?.table || [];
-  if (homeTable.length < 8 || awayTable.length < 8) {
-    throw new Error("Football-Data.org no entregó tablas HOME/AWAY suficientes para " + league + ". Esta competición puede no tener formato de liga.");
+  const matches = Array.isArray(data.matches) ? data.matches : [];
+  const home = {}, away = {};
+  let leagueHomeGoals = 0, leagueAwayGoals = 0, finished = 0;
+  for (const match of matches) {
+    if (match.status !== "FINISHED") continue;
+    const hg = match.score?.fullTime?.home;
+    const ag = match.score?.fullTime?.away;
+    const hn = match.homeTeam?.name;
+    const an = match.awayTeam?.name;
+    if (!hn || !an || !Number.isFinite(hg) || !Number.isFinite(ag)) continue;
+    const hk = normalizeClub(hn), ak = normalizeClub(an);
+    if (!home[hk]) home[hk] = { name: hn, gp: 0, gf: 0, ga: 0 };
+    if (!away[ak]) away[ak] = { name: an, gp: 0, gf: 0, ga: 0 };
+    home[hk].gp++; home[hk].gf += hg; home[hk].ga += ag;
+    away[ak].gp++; away[ak].gf += ag; away[ak].ga += hg;
+    leagueHomeGoals += hg; leagueAwayGoals += ag; finished++;
   }
-  const toMap = rows => Object.fromEntries(rows.map(row => [normalizeClub(row.team?.name || ""), {
-    name: row.team?.name || "",
-    gp: Number(row.playedGames),
-    gf: Number(row.goalsFor),
-    ga: Number(row.goalsAgainst)
-  }]).filter(([key, row]) => key && row.name && [row.gp,row.gf,row.ga].every(Number.isFinite) && row.gp > 0));
-  const home = toMap(homeTable), away = toMap(awayTable);
-  const hRows = Object.values(home), aRows = Object.values(away);
-  const hGP = hRows.reduce((s,t)=>s+t.gp,0), aGP = aRows.reduce((s,t)=>s+t.gp,0);
-  const avgHome = hRows.reduce((s,t)=>s+t.gf,0) / hGP;
-  const avgAway = aRows.reduce((s,t)=>s+t.gf,0) / aGP;
+  if (finished < 20 || Object.keys(home).length < 8 || Object.keys(away).length < 8) {
+    throw new Error("Football-Data.org solo devolvió " + finished + " partidos finalizados utilizables para " + league + " en la temporada " + season + ". Se necesitan al menos 20; no se genera pronóstico.");
+  }
+  const avgHome = leagueHomeGoals / finished;
+  const avgAway = leagueAwayGoals / finished;
   if (!(avgHome > 0 && avgAway > 0)) throw new Error("Football-Data.org devolvió promedios de goles inválidos.");
-  const result = { at: Date.now(), home, away, avgHome, avgAway, competition: data.competition?.name || competition };
+  const result = { at: Date.now(), home, away, avgHome, avgAway, competition: data.competition?.name || competition, season, finishedMatches: finished };
   footballDataCache.set(league, result);
   return result;
 }
