@@ -323,7 +323,8 @@ async function fetchCsv(url) {
 }
 async function getNflData() {
   if (nflCache.teams && nflCache.schedules && Date.now() - nflCache.at < NFL_CACHE_MS) return nflCache;
-  const season = new Date().getUTCFullYear();
+  const now = new Date();
+  const season = now.getUTCMonth() <= 1 ? now.getUTCFullYear() - 1 : now.getUTCFullYear();
   const [teamRows, scheduleRows] = await Promise.all([
     fetchCsv(NFL_TEAM_STATS_URL + season + ".csv"),
     fetchCsv(NFL_SCHEDULES_URL)
@@ -398,7 +399,8 @@ function analyzeNfl(game, market) {
     const awayMl = nflOddsValue(ml.away ?? ml.awayOdds ?? ml.visitor ?? schedule?.away_moneyline);
     const homeSpreadOdds = nflOddsValue(spread.home ?? spread.homeOdds ?? schedule?.home_spread_odds);
     const awaySpreadOdds = nflOddsValue(spread.away ?? spread.awayOdds ?? schedule?.away_spread_odds);
-    const spreadLine = nval(spread.line ?? spread.homeLine ?? spread.handicap ?? schedule?.spread_line);
+    const providerSpreadLine = nval(spread.line ?? spread.homeLine ?? spread.handicap);
+    const spreadLine = providerSpreadLine !== null ? providerSpreadLine : (nval(schedule?.spread_line) === null ? null : -nval(schedule.spread_line));
     const totalLine = nval(totals.total ?? totals.line ?? totals.points ?? schedule?.total_line);
     const american = n => n === null ? null : (n > 0 ? "+" : "") + n;
     const sigmoidNfl = x => 1 / (1 + Math.exp(-x));
@@ -423,11 +425,22 @@ function analyzeNfl(game, market) {
       probability = over ? overP : 1-overP;
       odds = nflOddsValue(over ? (totals.over ?? totals.overOdds ?? schedule?.over_odds) : (totals.under ?? totals.underOdds ?? schedule?.under_odds));
     } else return { status:"NO_BET", message:"Mercado NFL no implementado.", source:"nflverse" };
-    const pHomeMarket = americanProbability(homeMl), pAwayMarket = americanProbability(awayMl);
-    const noVig = pHomeMarket !== null && pAwayMarket !== null ? pHomeMarket/(pHomeMarket+pAwayMarket) : null;
+    let selectedMarketProbability = null;
+    if (market === "Moneyline") {
+      const hp = americanProbability(homeMl), ap = americanProbability(awayMl);
+      if (hp !== null && ap !== null) selectedMarketProbability = (pick === homeName ? hp : ap) / (hp + ap);
+    } else if (market === "Spread") {
+      const hp = americanProbability(homeSpreadOdds), ap = americanProbability(awaySpreadOdds);
+      if (hp !== null && ap !== null) selectedMarketProbability = (pick.startsWith(homeName + " ") ? hp : ap) / (hp + ap);
+    } else if (market === "Over / Under Points") {
+      const overOdds = nflOddsValue(totals.over ?? totals.overOdds ?? schedule?.over_odds);
+      const underOdds = nflOddsValue(totals.under ?? totals.underOdds ?? schedule?.under_odds);
+      const op = americanProbability(overOdds), up = americanProbability(underOdds);
+      if (op !== null && up !== null) selectedMarketProbability = (pick.startsWith("OVER ") ? op : up) / (op + up);
+    }
     return {
       status:"EXPERIMENTAL", pick, probability:+(probability*100).toFixed(1), americanOdds:american(odds),
-      projection, marketProbabilityNoVig:noVig===null?null:+((pick===homeName?noVig:pick===awayName?1-noVig:noVig)*100).toFixed(1),
+      projection, marketProbabilityNoVig:selectedMarketProbability===null?null:+(selectedMarketProbability*100).toFixed(1),
       expectedValue:null, recommendation:"NO DECLARAR +EV: modelo experimental pendiente de backtesting",
       note:"Modelo preliminar basado en puntos anotados/permitidos por partido y ventaja local. Se utiliza EPA por jugada como dato de diagnóstico cuando está disponible. No está calibrado ni validado históricamente.",
       source:"nflverse (team stats + schedules)", gamesSample:{home:home.games,away:away.games}, updatedAt:new Date(data.at).toISOString()
@@ -511,22 +524,25 @@ function analyzeNba(game, market) {
     } else if (market === "Over / Under Points") {
       line = Number(totalMarket.total ?? totalMarket.line ?? totalMarket.points);
       if (!Number.isFinite(line)) return { status: "NO_BET", message: "La proyección de puntos está disponible, pero el proveedor no entregó una línea Over/Under reconocible. No se inventa la línea.", projection: { home: +projectedHome.toFixed(1), away: +projectedAway.toFixed(1), total: +total.toFixed(1) }, source: "BasketballStats.net", diagnostic: { oddsKeys: Object.keys(marketData), totalKeys: Object.keys(totalMarket) } };
-      pick = total >= line ? "OVER " + line : "UNDER " + line;
-      const gap = Math.abs(total - line);
-      probability = 0.5 + Math.min(0.12, gap * 0.012);
-      odds = numberOrNull(total >= line ? (totalMarket.over ?? totalMarket.overOdds) : (totalMarket.under ?? totalMarket.underOdds));
-      note = "Total proyectado a partir de ratings y ritmo. Probabilidad orientativa, no calibrada; no se declara +EV.";
+      return { status: "NO_BET", message: "Hay una proyección de puntos, pero el modelo no tiene una distribución estadística validada para convertir la diferencia con la línea en probabilidad. Se muestra SIN APUESTA hasta completar calibración y backtesting.", projection: { home: +projectedHome.toFixed(1), away: +projectedAway.toFixed(1), total: +total.toFixed(1) }, source: "BasketballStats.net" };
     } else {
       return { status: "NO_BET", message: "Mercado NBA no implementado.", source: "BasketballStats.net" };
     }
-    const fairMarket = pHomeMarket !== null && pAwayMarket !== null ? pHomeMarket / (pHomeMarket + pAwayMarket) : null;
+    let selectedMarketProbability = null;
+    if (market === "Moneyline" && pHomeMarket !== null && pAwayMarket !== null) {
+      selectedMarketProbability = (pick === homeName ? pHomeMarket : pAwayMarket) / (pHomeMarket + pAwayMarket);
+    } else if (market === "Spread") {
+      const hp = americanProbability(numberOrNull(spreadMarket.home ?? spreadMarket.homeOdds));
+      const ap = americanProbability(numberOrNull(spreadMarket.away ?? spreadMarket.awayOdds));
+      if (hp !== null && ap !== null) selectedMarketProbability = (pick.startsWith(homeName + " ") ? hp : ap) / (hp + ap);
+    }
     return {
       status: "EXPERIMENTAL",
       pick,
       probability: +((probability || 0) * 100).toFixed(1),
       americanOdds: odds === null ? null : (odds > 0 ? "+" : "") + odds,
       projection: { home: +projectedHome.toFixed(1), away: +projectedAway.toFixed(1), total: +total.toFixed(1), marginHome: +margin.toFixed(1) },
-      marketProbabilityNoVig: fairMarket === null ? null : +((pick === homeName ? fairMarket : 1 - fairMarket) * 100).toFixed(1),
+      marketProbabilityNoVig: selectedMarketProbability === null ? null : +(selectedMarketProbability * 100).toFixed(1),
       expectedValue: null,
       recommendation: "NO DECLARAR +EV: modelo experimental pendiente de backtesting",
       note,
