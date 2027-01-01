@@ -267,10 +267,17 @@ document.getElementById("topPicksBtn").addEventListener("click", async () => {
   const response=await fetch("/api/top-picks?"+query.toString());
   const data=await response.json();
   if(!response.ok)throw new Error(data.details||data.error||("HTTP "+response.status));
-  const names=["PRIMERA OPCIÓN","SEGUNDA OPCIÓN","TERCERA OPCIÓN"];
-  const cards=(data.picks||[]).map((p,i)=>'<section class="analysis market-card"><span class="status-pill">'+names[i]+'</span><h2>'+p.game+'</h2><p><b>Mercado:</b> '+p.market+'</p><h3>'+p.pick+'</h3><div class="odds"><div class="odd"><small>Cuota americana</small><strong>'+p.americanOdds+'</strong></div><div class="odd"><small>Prob. modelo</small><strong>'+p.probability+'%</strong></div><div class="odd"><small>Ventaja vs mercado</small><strong>+'+p.modelEdgePercentagePoints+' pp</strong></div></div><p class="explain">'+p.note+'</p><p class="explain"><b>Fuente:</b> '+p.source+'</p></section>').join("");
-  root.innerHTML='<section class="analysis"><h2>TOP 3 DEL DÍA · '+sport.toUpperCase()+'</h2><p class="explain">'+data.message+'</p>'+ (cards||'<span class="status-pill">SIN APUESTA</span><p class="explain">No se encontraron tres selecciones con datos suficientes y ventaja positiva frente a la probabilidad de mercado. No se rellenan puestos artificialmente.</p>')+'<p class="explain">Partidos/mercados evaluados: '+data.candidatesEvaluated+' · Opciones descartadas: '+data.skippedCount+'</p></section>';
-  msg.textContent=(data.picks||[]).length+' selecciones candidatas encontradas.';
+  const names=["MEJOR OPCIÓN DISPONIBLE","SEGUNDA OPCIÓN","TERCERA OPCIÓN"];
+  const cards=(data.picks||[]).map((p,i)=>{
+   const edge=Number(p.modelEdgePercentagePoints);
+   const edgeText=(edge>0?"+":"")+edge.toFixed(1)+" pp";
+   const qualification=p.qualifies?'<span class="status-pill">VENTAJA EXPERIMENTAL</span>':'<span class="status-pill">SIN VENTAJA · NO APOSTAR</span>';
+   return '<section class="analysis market-card"><span class="status-pill">'+names[i]+'</span><h2>'+p.game+'</h2><p><b>Mercado:</b> '+p.market+'</p><h3>'+p.pick+'</h3><div class="odds"><div class="odd"><small>Cuota americana</small><strong>'+p.americanOdds+'</strong></div><div class="odd"><small>Prob. modelo</small><strong>'+p.probability+'%</strong></div><div class="odd"><small>Diferencia vs mercado</small><strong>'+edgeText+'</strong></div></div>'+qualification+'<p class="explain">'+p.note+'</p><p class="explain"><b>Fuente:</b> '+p.source+'</p></section>';
+  }).join("");
+  const noPicks='<span class="status-pill">SIN DATOS SUFICIENTES</span><p class="explain">No hay suficientes cuotas y datos comparables para ordenar oportunidades hoy.</p>';
+  const decision=Number(data.positiveEdgeCount)>0?'Hay '+data.positiveEdgeCount+' opciones con ventaja experimental frente al mercado.':'Ninguna de estas opciones supera la probabilidad de mercado. Se muestran las mejores disponibles solo como referencia; la decisión es SIN APUESTA.';
+  root.innerHTML='<section class="analysis"><h2>TOP 3 DEL DÍA · '+sport.toUpperCase()+'</h2><p class="explain">'+data.message+'</p><p class="explain"><b>Conclusión:</b> '+decision+'</p>'+(cards||noPicks)+'<p class="explain">Partidos/mercados evaluados: '+data.candidatesEvaluated+' · Opciones con comparación válida: '+(data.rankedCount||0)+' · Opciones descartadas: '+data.skippedCount+'</p></section>';
+  msg.textContent=(data.picks||[]).length+' mejores opciones ordenadas. Ventaja experimental positiva: '+(data.positiveEdgeCount||0)+'.';
  }catch(error){root.innerHTML='<section class="analysis"><h2>TOP 3 DEL DÍA</h2><span class="status-pill">ERROR DE ANÁLISIS</span><p class="explain">'+error.message+'</p></section>';}
 });
 
