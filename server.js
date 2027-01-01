@@ -174,6 +174,17 @@ app.post("/api/analyze", async (req, res) => {
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
+app.get("/api/diagnostics/supabase", (req, res) => {
+  let projectHost = null;
+  try { projectHost = SUPABASE_URL ? new URL(SUPABASE_URL).host : null; } catch {}
+  return res.json({
+    supabaseUrlConfigured: Boolean(SUPABASE_URL),
+    serviceRoleKeyConfigured: Boolean(SUPABASE_SERVICE_ROLE_KEY),
+    projectHost,
+    tableCheck: "not_checked"
+  });
+});
+
 async function supabaseRequest(pathname, options = {}) {
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
     const error = new Error("Faltan SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en Render.");
