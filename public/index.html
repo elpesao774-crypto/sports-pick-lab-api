@@ -192,7 +192,7 @@ async function selectGame(index){
  analysis.innerHTML='<section class="analysis"><h2>'+ (t.away.name||"Visitante")+' @ '+(t.home.name||"Local")+'</h2><span class="status-pill">ANALIZANDO ESTADÍSTICAS...</span><p class="explain">Consultando el modelo estadístico para este partido y mercado.</p></section>';
  analysis.scrollIntoView({behavior:"smooth",block:"nearest"});
  try{
-  const response=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sport,game:g,market})});
+  const response=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sport,game:g,market,league:sport==="soccer"?leagueInput.value:null})});
   const result=await response.json();
   if(!response.ok)throw new Error((result.message||result.error||("HTTP "+response.status))+(result.details?" · Detalle: "+result.details:""));
   const isPick=result.status==="EXPERIMENTAL"&&result.pick;
