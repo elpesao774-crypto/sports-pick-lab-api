@@ -270,9 +270,7 @@ app.get("/api/top-picks", async (req, res) => {
     const payload = await response.json();
     if (!response.ok || payload.success === false) return res.status(response.status || 502).json({ error: "No se pudieron cargar los partidos.", details: payload });
     const games = Array.isArray(payload.data) ? payload.data : [];
-    const markets = sport === "nba"
-      ? ["Moneyline", "Spread", "Over / Under Points"]
-      : ["1X2", "Double Chance", "Spread (Asian Handicap)", "Over / Under Goals", "Both Teams To Score"];
+    const markets = sport === "nba" ? ["Moneyline"] : ["1X2"];
     const candidates = [];
     const skipped = [];
     for (const game of games) {
