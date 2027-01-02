@@ -21,3 +21,11 @@ jobs:
             -X POST https://sports-pick-lab-api.onrender.com/api/automation/scan \
             -H "x-automation-secret: $AUTOMATION_SECRET" \
             -H "Content-Type: application/json"
+      - name: Settle completed analysis results
+        env:
+          AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
+        run: |
+          curl --fail --silent --show-error --max-time 180 \\
+            -X POST https://sports-pick-lab-api.onrender.com/api/automation/settle \\
+            -H "x-automation-secret: $AUTOMATION_SECRET" \\
+            -H "Content-Type: application/json"
