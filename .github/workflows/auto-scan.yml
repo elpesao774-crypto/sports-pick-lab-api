@@ -1,0 +1,23 @@
+name: Sports Pick Lab automatic scan
+
+on:
+  schedule:
+    - cron: "0 12 * * *"
+  workflow_dispatch:
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Wake Render service
+        run: curl --fail --silent --show-error --max-time 90 https://sports-pick-lab-api.onrender.com/
+      - name: Run daily sports scan
+        env:
+          AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
+        run: |
+          test -n "$AUTOMATION_SECRET" || (echo "AUTOMATION_SECRET GitHub secret is missing" && exit 1)
+          curl --fail --silent --show-error --max-time 180 \
+            -X POST https://sports-pick-lab-api.onrender.com/api/automation/scan \
+            -H "x-automation-secret: $AUTOMATION_SECRET" \
+            -H "Content-Type: application/json"
