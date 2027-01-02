@@ -475,7 +475,7 @@ export function normalizeNbaTeamName(name = "") {
     lalakers: "losangeleslakers",
     lakers: "losangeleslakers",
     sixers: "philadelphia76ers",
-    76ers: "philadelphia76ers",
+    "76ers": "philadelphia76ers",
     blazers: "portlandtrailblazers",
     dubs: "goldenstatewarriors"
   };
