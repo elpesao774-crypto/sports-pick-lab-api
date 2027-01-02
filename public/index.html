@@ -99,10 +99,85 @@ button:hover{border-color:#4ce99a;transform:translateY(-1px)}
  .quick-actions button{min-width:0}
  .teams{gap:8px}.team{font-size:13px}.team img{width:35px;height:35px}
 }
+
+/* Predikt-inspired responsive analytics shell */
+body{background:#070a0b;color:#f4f7f5;padding:0 22px 40px}
+.app-shell{max-width:1440px;margin:0 auto;display:grid;grid-template-columns:232px minmax(0,1fr);gap:26px;min-height:100vh}
+.sidebar{position:sticky;top:0;height:100vh;align-self:start;padding:25px 15px 20px 4px;border-right:1px solid #1b2925;overflow-y:auto}
+.side-brand{display:flex;align-items:center;gap:10px;padding:4px 9px 28px;font-weight:900;letter-spacing:-.5px}
+.side-brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#a5f321;color:#10180a;font-size:22px}
+.side-brand span:last-child{font-size:17px}.side-brand b{color:#a5f321}
+.side-label{display:block;color:#7f9188;font-size:9px;font-weight:900;letter-spacing:.15em;margin:18px 10px 8px}
+.side-link{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:transparent;border:0;color:#aebbb4;padding:11px 10px;min-height:40px;border-radius:9px;font-size:12px;font-weight:650}
+.side-link.active,.side-link:hover{background:#14231c;color:#a5f321;border-color:transparent;transform:none}
+.side-link .side-icon{width:17px;text-align:center;font-size:15px}
+.side-divider{height:1px;background:#1b2925;margin:15px 8px}
+.container{max-width:none;width:100%;min-width:0;margin:0;padding:0 0 35px}
+.app-header{padding:25px 4px 17px;border-bottom-color:#1b2925}
+.brand-mark{background:#a5f321;color:#11180a;box-shadow:none}
+.live-tag{color:#a5f321;border-color:#344a20;background:#18220e}
+.main-nav{display:none}
+.dashboard-summary{margin-top:23px}
+.dashboard-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.stat-card{background:#0d1412;border:1px solid #1d2b25;border-radius:12px}
+.stat-card:first-child strong,.stat-card:nth-child(2) strong,.stat-card:nth-child(3) strong{color:#a5f321}
+.sport-section{padding-top:17px}
+.section-label{color:#82958a}
+.tab{background:#101815;border-color:#223128;color:#c1cdc5}
+.tab.active,.main{background:#a5f321;border-color:#a5f321;color:#11180a;box-shadow:none}
+.filter-panel{background:#0d1412;border-color:#1d2b25;border-radius:13px}
+.controls input,.controls select{background:#111b16;border-color:#26352c}
+.actions .main{font-weight:900}
+.game{background:#0d1412;border-color:#1d2b25}
+.game.selected{border-color:#a5f321;box-shadow:0 0 0 1px #a5f32130}
+.pick-btn{background:#172319;border-color:#344b25;color:#b6f66b}
+.analysis{background:#0d1412;border-color:#1d2b25}
+.status-pill{border-color:#3c5722;color:#b6f66b;background:#18230f}
+#message{background:#0d1712;border-color:#243629;color:#b6f66b}
+.utility-nav button{background:#101815;border-color:#223128}
+.note{color:#718078}
+@media(max-width:760px){
+ body{padding:0 12px 28px}
+ .app-shell{display:flex;flex-direction:column;gap:0}
+ .sidebar{position:relative;height:auto;width:100%;padding:10px 0 8px;border-right:0;border-bottom:1px solid #1b2925;overflow:visible}
+ .side-brand{padding:4px 5px 10px}
+ .side-brand-mark{width:30px;height:30px}
+ .side-brand span:last-child{font-size:15px}
+ .side-label,.side-divider{display:none}
+ .side-links{display:flex;gap:5px;overflow-x:auto;padding:2px 0 5px;scrollbar-width:none}
+ .side-links::-webkit-scrollbar{display:none}
+ .side-link{flex:0 0 auto;width:auto;min-height:37px;padding:8px 10px;font-size:10px;gap:5px}
+ .container{padding:0}
+ .app-header{padding-top:17px}
+ .dashboard-summary{margin-top:17px}
+ .dashboard-stats{gap:7px}
+}
+@media(min-width:761px){.app-header{padding-top:30px}}
+
 </style>
 </head>
 <body>
-<div class="container">
+<div class="app-shell">
+<aside class="sidebar">
+ <div class="side-brand"><span class="side-brand-mark">◈</span><span>SPORTS PICK <b>LAB</b></span></div>
+ <span class="side-label">MENÚ PRINCIPAL</span>
+ <div class="side-links">
+  <button class="side-link active nav-link" data-view="home"><span class="side-icon">⌂</span> Inicio</button>
+  <button class="side-link nav-link" data-view="games"><span class="side-icon">▦</span> Partidos</button>
+  <button class="side-link nav-link" data-view="performance"><span class="side-icon">▥</span> Rendimiento</button>
+  <button class="side-link nav-link" data-view="history"><span class="side-icon">◷</span> Historial</button>
+ </div>
+ <div class="side-divider"></div>
+ <span class="side-label">DEPORTES</span>
+ <div class="side-links">
+  <button class="side-link" data-sport="nba"><span class="side-icon">🏀</span> NBA</button>
+  <button class="side-link" data-sport="soccer"><span class="side-icon">⚽</span> Soccer</button>
+  <button class="side-link" data-sport="nfl"><span class="side-icon">🏈</span> NFL</button>
+  <button class="side-link" data-sport="nhl"><span class="side-icon">🏒</span> NHL</button>
+  <button class="side-link" data-sport="college"><span class="side-icon">🎓</span> College</button>
+ </div>
+</aside>
+<main class="container">
 <header class="app-header">
  <div class="brand-mark">◈</div>
  <div class="brand-copy"><h1>SPORTS PICK LAB</h1><p class="sub">Pro Analytics · Análisis deportivo</p></div>
@@ -149,6 +224,7 @@ button:hover{border-color:#4ce99a;transform:translateY(-1px)}
 <div id="history"></div>
 <div id="performance"></div>
 <p class="note">Las cuotas se muestran en formato americano. Una cuota de mercado no es una predicción. La app marcará SIN APUESTA si todavía no hay datos suficientes para calcular una probabilidad independiente y una ventaja real.</p>
+</main>
 </div>
 <script>
 let sport="nba",games=[],selectedIndex=-1;
