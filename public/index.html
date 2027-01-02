@@ -247,8 +247,9 @@ function updateMarkets(){
  leagueField.style.display=sport==="soccer"?"grid":"none";
 }
 updateMarkets();
-document.querySelectorAll(".tab").forEach(btn=>btn.addEventListener("click",()=>{
- document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
+document.querySelectorAll(".tab,.side-link[data-sport]").forEach(btn=>btn.addEventListener("click",()=>{
+ document.querySelectorAll(".tab,.side-link[data-sport]").forEach(b=>b.classList.remove("active"));
+ document.querySelectorAll(".tab[data-sport=\""+btn.dataset.sport+"\"]").forEach(b=>b.classList.add("active"));
  btn.classList.add("active");sport=btn.dataset.sport;games=[];selectedIndex=-1;
  document.getElementById("results").innerHTML="";document.getElementById("analysis").innerHTML="";
  updateMarkets();refreshDashboardStats(sport);document.getElementById("message").textContent="Deporte seleccionado. Pulsa CARGAR PARTIDOS.";
