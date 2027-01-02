@@ -223,6 +223,7 @@ app.post("/api/analyze", async (req, res) => {
       result.analysisLogged = true;
     } catch (logError) {
       result.analysisLogged = false;
+      console.error("[BACKTEST_LOG_ERROR]", logError.status || "", logError.message || logError);
       result.analysisLogWarning = "No se pudo registrar este análisis en el historial de backtesting.";
     }
     if (result.status === "EXPERIMENTAL" && result.pick) {
