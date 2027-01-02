@@ -315,6 +315,118 @@ app.post("/api/automation/scan", async (req, res) => {
 });
 
 
+app.post("/api/automation/settle", async (req, res) => {
+  try {
+    const secret = process.env.AUTOMATION_SECRET;
+    const supplied = req.headers["x-automation-secret"];
+    if (!secret || secret.length < 32 || typeof supplied !== "string" || supplied.length !== secret.length ||
+        !timingSafeEqual(Buffer.from(supplied), Buffer.from(secret))) {
+      return res.status(401).json({ error: "Unauthorized automation request." });
+    }
+    if (!API_KEY) return res.status(503).json({ error: "Realtime Sports API key is missing." });
+    const since = new Date(Date.now() - 3 * 86400000).toISOString();
+    const pending = await supabaseRequest(
+      "analysis_runs?select=id,sport,league,game_id,game_date,home_team,away_team,market,pick&result=eq.pending&pick=not.is.null&game_date=gte." +
+      encodeURIComponent(since) + "&game_date=lt." + encodeURIComponent(new Date().toISOString()) + "&order=game_date.asc&limit=500",
+      { method: "GET" }
+    );
+    if (!pending.length) return res.json({ checked: 0, settled: 0, message: "No hay análisis pendientes recientes para liquidar." });
+
+    const groups = new Map();
+    for (const row of pending) {
+      const day = String(row.game_date).slice(0, 10);
+      const league = row.league || (row.sport === "soccer" ? "eng.1" : SPORTS[row.sport]?.league);
+      const key = [row.sport, league, day].join("|");
+      if (!groups.has(key)) groups.set(key, { sport: row.sport, league, day, rows: [] });
+      groups.get(key).rows.push(row);
+    }
+    const gamesByGroup = new Map();
+    const errors = [];
+    for (const [key, group] of groups) {
+      const config = SPORTS[group.sport];
+      if (!config) continue;
+      const params = new URLSearchParams({ date: group.day, limit: "100", includeOdds: "false" });
+      try {
+        const response = await fetch("https://www.realtimesportsapi.com/api/v1/sports/" + config.sport +
+          "/leagues/" + group.league + "/events?" + params, {
+          headers: { Authorization: "Bearer " + API_KEY }, signal: AbortSignal.timeout(20000)
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload.success === false) {
+          errors.push({ sport: group.sport, date: group.day, status: response.status || 502 });
+          continue;
+        }
+        gamesByGroup.set(key, Array.isArray(payload.data) ? payload.data : []);
+      } catch (error) {
+        errors.push({ sport: group.sport, date: group.day, error: error.message });
+      }
+    }
+
+    let settled = 0;
+    const updates = [];
+    for (const [key, group] of groups) {
+      const games = gamesByGroup.get(key) || [];
+      for (const row of group.rows) {
+        const game = games.find(g => String(g.id || g.eventId || g.uid || "") === String(row.game_id));
+        if (!game) continue;
+        const statusText = String(game.status?.detail || game.status?.description || game.status?.state || "").toLowerCase();
+        const final = /final|finished|complete|completed|ended|full time|\bft\b/.test(statusText);
+        const hs = Number(game.homeTeam?.score), as = Number(game.awayTeam?.score);
+        if (!final || !Number.isFinite(hs) || !Number.isFinite(as)) continue;
+        const margin = hs - as, total = hs + as;
+        const selection = String(row.pick || "").trim();
+        let outcome = null;
+        const home = String(row.home_team || game.homeTeam?.name || "").toLowerCase();
+        const away = String(row.away_team || game.awayTeam?.name || "").toLowerCase();
+        if (["Moneyline", "1X2"].includes(row.market)) {
+          const winner = margin > 0 ? home : margin < 0 ? away : "draw";
+          outcome = selection.toLowerCase() === winner ? "won" : "lost";
+          if (row.market === "Moneyline" && margin === 0) outcome = "push";
+          if (row.market === "1X2" && ["empate", "draw", "x"].includes(selection.toLowerCase())) outcome = margin === 0 ? "won" : "lost";
+        } else if (row.market === "Double Chance") {
+          const keyPick = selection.toUpperCase().replace(/\s/g, "");
+          if (["1X", "12", "X2"].includes(keyPick)) {
+            const hit = keyPick === "1X" ? margin >= 0 : keyPick === "12" ? margin !== 0 : margin <= 0;
+            outcome = hit ? "won" : "lost";
+          }
+        } else if (["Both Teams To Score"].includes(row.market)) {
+          if (/^(sí|si|yes|no)$/i.test(selection)) {
+            const yes = hs > 0 && as > 0;
+            outcome = yes === /^(sí|si|yes)$/i.test(selection) ? "won" : "lost";
+          }
+        } else if (["Over / Under Points", "Over / Under Goals"].includes(row.market)) {
+          const m = selection.match(/^(over|under)\s+(\d+(?:\.\d+)?)$/i);
+          if (m) {
+            const line = Number(m[2]);
+            outcome = total === line ? "push" : ((total > line) === (m[1].toLowerCase() === "over") ? "won" : "lost");
+          }
+        } else if (["Spread", "Spread (Asian Handicap)", "Puck Line"].includes(row.market)) {
+          const m = selection.match(/^(.+?)\s+([+-]\d+(?:\.\d+)?)$/);
+          if (m) {
+            const team = m[1].trim().toLowerCase(), line = Number(m[2]);
+            const diff = (team === home ? margin : team === away ? -margin : NaN) + line;
+            if (Number.isFinite(diff)) outcome = diff === 0 ? "push" : diff > 0 ? "won" : "lost";
+          }
+        }
+        // Corner totals and unrecognized selections stay pending; never guess a result.
+        if (!outcome) continue;
+        await supabaseRequest("analysis_runs?id=eq." + encodeURIComponent(row.id), {
+          method: "PATCH",
+          body: JSON.stringify({ result: outcome, settled_at: new Date().toISOString() }),
+          prefer: "return=minimal"
+        });
+        settled++;
+        updates.push({ id: row.id, sport: row.sport, market: row.market, result: outcome });
+      }
+    }
+    return res.json({ ok: true, checked: pending.length, settled, updates, providerErrors: errors,
+      message: "Solo se liquidan mercados reconocidos con marcador final confirmado. Los demás permanecen pendientes." });
+  } catch (error) {
+    return res.status(error.status || 502).json({ error: "Automatic settlement failed.", details: error.message });
+  }
+});
+
+
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
