@@ -249,7 +249,9 @@ app.post("/api/automation/scan", async (req, res) => {
     const scanConfigs = [
       { sport: "nba", providerSport: "basketball", league: "nba", markets: ["Moneyline", "Spread", "Over / Under Points"] },
       { sport: "nfl", providerSport: "football", league: "nfl", markets: ["Moneyline", "Spread", "Over / Under Points"] },
-      { sport: "soccer", providerSport: "soccer", league: "eng.1", markets: ["1X2", "Double Chance", "Spread (Asian Handicap)", "Over / Under Goals", "Both Teams To Score", "Corners Over / Under"] }
+      { sport: "soccer", providerSport: "soccer", league: "eng.1", markets: ["1X2", "Double Chance", "Spread (Asian Handicap)", "Over / Under Goals", "Both Teams To Score", "Corners Over / Under"] },
+      { sport: "nhl", providerSport: "hockey", league: "nhl", markets: ["Moneyline", "Puck Line", "Over / Under Goals"] },
+      { sport: "college", providerSport: "football", league: "college-football", markets: ["Moneyline", "Spread", "Over / Under Points"] }
     ];
     const summary = { date, sportsScanned: 0, gamesFound: 0, analysesAttempted: 0, analysesLogged: 0, providerErrors: [] };
     for (const config of scanConfigs) {
