@@ -468,7 +468,7 @@ function analyzeNfl(game, market) {
 }
 
 export function normalizeNbaTeamName(name = "") {
-  const key = String(name).toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+  const key = String(name).toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
   const aliases = {
     laclippers: "losangelesclippers",
     clippers: "losangelesclippers",
