@@ -236,6 +236,83 @@ app.post("/api/analyze", async (req, res) => {
 });
 
 
+app.post("/api/automation/scan", async (req, res) => {
+  try {
+    const secret = process.env.AUTOMATION_SECRET;
+    const supplied = req.headers["x-automation-secret"];
+    if (!secret || secret.length < 32 || typeof supplied !== "string" || supplied.length !== secret.length ||
+        !timingSafeEqual(Buffer.from(supplied), Buffer.from(secret))) {
+      return res.status(401).json({ error: "Unauthorized automation request." });
+    }
+    if (!API_KEY) return res.status(503).json({ error: "Realtime Sports API key is missing." });
+    const date = new Date().toISOString().slice(0, 10);
+    const scanConfigs = [
+      { sport: "nba", providerSport: "basketball", league: "nba", markets: ["Moneyline", "Spread", "Over / Under Points"] },
+      { sport: "nfl", providerSport: "football", league: "nfl", markets: ["Moneyline", "Spread", "Over / Under Points"] },
+      { sport: "soccer", providerSport: "soccer", league: "eng.1", markets: ["1X2", "Double Chance", "Spread (Asian Handicap)", "Over / Under Goals", "Both Teams To Score", "Corners Over / Under"] }
+    ];
+    const summary = { date, sportsScanned: 0, gamesFound: 0, analysesAttempted: 0, analysesLogged: 0, providerErrors: [] };
+    for (const config of scanConfigs) {
+      const params = new URLSearchParams({ date, limit: "100", includeOdds: "true" });
+      const url = "https://www.realtimesportsapi.com/api/v1/sports/" + config.providerSport +
+        "/leagues/" + config.league + "/events?" + params;
+      const response = await fetch(url, {
+        headers: { Authorization: "Bearer " + API_KEY },
+        signal: AbortSignal.timeout(20000)
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.success === false) {
+        summary.providerErrors.push({ sport: config.sport, status: response.status || 502 });
+        continue;
+      }
+      summary.sportsScanned++;
+      const games = (Array.isArray(payload.data) ? payload.data : []).filter(game => {
+        const start = Date.parse(game.date?.start || game.date || game.startTime || "");
+        return Number.isFinite(start) && start > Date.now();
+      }).slice(0, 12);
+      summary.gamesFound += games.length;
+      for (const game of games) {
+        const startMs = Date.parse(game.date?.start || game.date || game.startTime);
+        const gameId = String(game.id || game.eventId || game.uid || "");
+        const homeTeam = game.homeTeam?.name || "Local";
+        const awayTeam = game.awayTeam?.name || "Visitante";
+        for (const market of config.markets) {
+          summary.analysesAttempted++;
+          let result;
+          try {
+            result = await analyzeGame({ sport: config.sport, game, market, league: config.league });
+          } catch (error) {
+            result = { status: "NO_BET", message: error.message, source: "automatic-scan" };
+          }
+          try {
+            await supabaseRequest("analysis_runs", {
+              method: "POST",
+              body: JSON.stringify([{
+                sport: config.sport, league: config.league, game_id: gameId,
+                game_date: new Date(startMs).toISOString(), home_team: homeTeam, away_team: awayTeam,
+                market, status: result.status || "NO_BET", pick: result.pick || null,
+                probability: result.probability == null ? null : Number(result.probability),
+                market_probability_no_vig: result.marketProbabilityNoVig == null ? null : Number(result.marketProbabilityNoVig),
+                american_odds: result.americanOdds || null,
+                bet_status: result.betStatus || "NO_BET",
+                projection: result.projection || null, source: result.source || "automatic-scan",
+                note: result.note || result.message || null, model_version: "experimental-v1-auto"
+              }])
+            });
+            summary.analysesLogged++;
+          } catch (error) {
+            summary.providerErrors.push({ sport: config.sport, gameId, market, databaseError: error.message });
+          }
+        }
+      }
+    }
+    return res.json({ ok: true, ...summary });
+  } catch (error) {
+    return res.status(500).json({ error: "Automatic scan failed.", details: error.message });
+  }
+});
+
+
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
