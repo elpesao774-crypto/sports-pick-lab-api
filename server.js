@@ -193,6 +193,38 @@ app.post("/api/analyze", async (req, res) => {
     if (!Number.isFinite(startMs)) return res.status(400).json({ status: "NO_BET", message: "No se puede verificar la hora de inicio del partido. No se guarda el pick." });
     if (startMs <= Date.now()) return res.status(409).json({ status: "NO_BET", message: "El partido ya comenzó o su hora de inicio ya pasó. No se guarda el pick." });
     const result = await analyzeGame({ sport, game, market, league });
+    const gameId = String(game.id || game.eventId || game.uid || "");
+    const gameDate = new Date(startMs).toISOString();
+    const homeTeam = game.homeTeam?.name || game.teams?.home?.name || "Local";
+    const awayTeam = game.awayTeam?.name || game.teams?.visitors?.name || "Visitante";
+    try {
+      await supabaseRequest("analysis_runs", {
+        method: "POST",
+        body: JSON.stringify([{
+          sport,
+          league: league || null,
+          game_id: gameId,
+          game_date: gameDate,
+          home_team: homeTeam,
+          away_team: awayTeam,
+          market,
+          status: result.status || "NO_BET",
+          pick: result.pick || null,
+          probability: result.probability == null ? null : Number(result.probability),
+          market_probability_no_vig: result.marketProbabilityNoVig == null ? null : Number(result.marketProbabilityNoVig),
+          american_odds: result.americanOdds || null,
+          bet_status: result.betStatus || (result.status === "EXPERIMENTAL" ? "EXPERIMENTAL" : "NO_BET"),
+          projection: result.projection || null,
+          source: result.source || null,
+          note: result.note || result.message || null,
+          model_version: "experimental-v1"
+        }])
+      });
+      result.analysisLogged = true;
+    } catch (logError) {
+      result.analysisLogged = false;
+      result.analysisLogWarning = "No se pudo registrar este análisis en el historial de backtesting.";
+    }
     if (result.status === "EXPERIMENTAL" && result.pick) {
       result.saveToken = signToken({ type: "pick", sport, league, gameId: String(game.id || game.eventId || game.uid || ""), gameDate: new Date(startMs).toISOString(), homeTeam: game.homeTeam?.name || game.teams?.home?.name || "Local", awayTeam: game.awayTeam?.name || game.teams?.visitors?.name || "Visitante", market, result });
     }
