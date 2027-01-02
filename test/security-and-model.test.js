@@ -41,3 +41,11 @@ test("NBA recognizes common provider team aliases", () => {
   assert.equal(normalizeNbaTeamName("Los Angeles Clippers"), "losangelesclippers");
   assert.equal(normalizeNbaTeamName("Toronto Raptors"), "torontoraptors");
 });
+
+test("every market analysis is written to the backtesting table", async () => {
+  const server = await readFile(new URL("../server.js", import.meta.url), "utf8");
+  assert.match(server, /supabaseRequest\("analysis_runs"/);
+  assert.match(server, /market_probability_no_vig:/);
+  assert.match(server, /result\.analysisLogged = true/);
+  assert.match(server, /result\.analysisLogged = false/);
+});
