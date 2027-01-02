@@ -298,7 +298,10 @@ async function selectGame(index){
    const count=saved.reduce((sum,n)=>sum+n,0);
    document.getElementById("message").textContent=count+" picks guardados en el historial.";
   }
-  const cards=results.map(({market,result})=>{
+  const loggedCount=results.filter(({result})=>result.analysisLogged===true).length;
+   const logFailures=results.length-loggedCount;
+   document.getElementById("message").textContent=loggedCount+" de "+results.length+" análisis registrados para backtesting."+(logFailures?" "+logFailures+" no se pudieron registrar.":"");
+   const cards=results.map(({market,result})=>{
    const isPick=result.status==="EXPERIMENTAL"&&result.pick;
    const projection=result.projection?'<p><b>Proyección:</b> '+Object.entries(result.projection).map(([k,v])=>k+" "+v).join(" · ")+'</p>':"";
    const marketProb=result.marketProbabilityNoVig!==null&&result.marketProbabilityNoVig!==undefined?'<p><b>Probabilidad de mercado sin margen:</b> '+result.marketProbabilityNoVig+'%</p>':"";
